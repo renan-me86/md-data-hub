@@ -1,6 +1,10 @@
 import type { AxisOverride, PaletteName, PanelOverride, PlotStudioConfig, StyleConfig, ThemeName } from '../../types';
 
 export const PALETTES: Record<PaletteName, { label: string; colors: string[] }> = {
+  'md-script': {
+    label: 'Script RMSD (verde/laranja/roxo)',
+    colors: ['#548235', '#FF9933', '#990099', '#0072B2', '#D55E00', '#009E73', '#CC79A7', '#000000'],
+  },
   'okabe-ito': {
     label: 'Okabe-Ito (Acessível)',
     colors: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442'],
@@ -23,9 +27,12 @@ export const PALETTES: Record<PaletteName, { label: string; colors: string[] }> 
   },
 };
 
+// Fonte do rmsd2.py (Times New Roman; Liberation Serif é o equivalente métrico no Linux)
+export const PUBLICATION_FONT = "'Times New Roman', 'Liberation Serif', Times, serif";
+
 export const FONT_FAMILIES = [
+  { value: PUBLICATION_FONT, label: 'Times New Roman (padrão publicação)' },
   { value: 'Arial, Helvetica, sans-serif', label: 'Arial / Helvetica' },
-  { value: 'Times New Roman, Times, serif', label: 'Times New Roman' },
   { value: 'Calibri, Segoe UI, sans-serif', label: 'Calibri / Sans' },
   { value: 'Courier New, monospace', label: 'Courier New (Mono)' },
 ];
@@ -51,36 +58,38 @@ export function createDefaultStyle(theme: ThemeName = 'publication'): StyleConfi
     title: '',
     subtitle: '',
     theme,
-    palette: 'okabe-ito',
+    palette: isPub ? 'md-script' : 'okabe-ito',
     widthUnit: 'px',
-    width: 900,
-    height: 540,
-    marginTop: 56,
-    marginRight: 36,
-    marginBottom: 64,
-    marginLeft: 76,
+    // Publicação = figsize (10, 5) in do rmsd2.py a 96 px/in
+    width: isPub ? 960 : 900,
+    height: isPub ? 480 : 540,
+    marginTop: isPub ? 20 : 56,
+    marginRight: isPub ? 24 : 36,
+    marginBottom: isPub ? 72 : 64,
+    marginLeft: isPub ? 84 : 76,
     paperBg: isDark ? '#0F172A' : '#FFFFFF',
     plotBg: isDark ? '#1E293B' : '#FFFFFF',
-    fontFamily: 'Arial, Helvetica, sans-serif',
-    titleFontSize: 18,
-    axisTitleFontSize: 14,
-    tickFontSize: 12,
-    legendFontSize: 12,
-    xAxis: defaultAxis('Tempo (ns)'),
+    fontFamily: isPub ? PUBLICATION_FONT : 'Arial, Helvetica, sans-serif',
+    // 16 pt do script = ~21 px
+    titleFontSize: isPub ? 21 : 18,
+    axisTitleFontSize: isPub ? 21 : 14,
+    tickFontSize: isPub ? 21 : 12,
+    legendFontSize: isPub ? 21 : 12,
+    xAxis: defaultAxis(isPub ? 'Time (ns)' : 'Tempo (ns)'),
     yAxis: defaultAxis('RMSD (Å)'),
-    ticksDirection: isPub ? 'inside' : 'outside',
+    ticksDirection: 'outside',
     mirrorSpines: isPub,
-    spineWidth: isPub ? 1.5 : 1,
+    spineWidth: isPub ? 1.1 : 1,
     showGridX: !isPub,
-    showGridY: true,
+    showGridY: !isPub,
     showMinorGrid: false,
     gridColor: isDark ? '#334155' : '#E2E8F0',
     gridDash: 'dot',
-    showLegend: true,
+    showLegend: !isPub,
     legendPosition: 'right',
     legendOrientation: 'v',
     legendBg: isDark ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.9)',
-    legendBorder: isPub,
+    legendBorder: false,
     layoutMode: 'overlay',
     gridRows: 1,
     gridCols: 3,
@@ -99,6 +108,7 @@ export function applyThemeDefaults(current: StyleConfig, theme: ThemeName): Styl
     theme,
     paperBg: base.paperBg,
     plotBg: base.plotBg,
+    fontFamily: base.fontFamily,
     ticksDirection: base.ticksDirection,
     mirrorSpines: base.mirrorSpines,
     spineWidth: base.spineWidth,

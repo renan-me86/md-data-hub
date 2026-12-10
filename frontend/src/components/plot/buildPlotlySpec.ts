@@ -14,6 +14,53 @@ function parseOptionalNumber(val: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// Margem de 5% nos limites automáticos, como o autoscale do matplotlib (puramente cosmético, sem backend)
+function paddedRange(
+  traces: Record<string, unknown>[],
+  prefix: 'x' | 'y',
+  refs: Set<string>
+): [number, number] | undefined {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const t of traces) {
+    if (t.type !== 'scatter' || t.hoverinfo === 'skip') continue;
+    const ref = (t[prefix === 'x' ? 'xaxis' : 'yaxis'] as string | undefined) ?? prefix;
+    if (!refs.has(ref)) continue;
+    const arr = t[prefix] as unknown;
+    if (!Array.isArray(arr)) continue;
+    for (const v of arr) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return undefined;
+  const pad = (hi - lo) * 0.05 || Math.abs(hi) * 0.05 || 1;
+  return [lo - pad, hi + pad];
+}
+
+// Passo "bonito" estilo matplotlib (MaxNLocator: 1, 2, 2.5, 5, 10 x 10^k) com no máximo maxBins intervalos
+function niceStep(range: [number, number], maxBins: number): number {
+  const span = Math.abs(range[1] - range[0]);
+  if (!(span > 0) || maxBins < 1) return 0;
+  const mags = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
+  for (const m of mags) {
+    for (const base of [1, 2, 2.5, 5]) {
+      const step = base * 10 ** m;
+      if (span / step <= maxBins) return step;
+    }
+  }
+  return 0;
+}
+
+function decimalsOf(step: number): number {
+  for (let d = 0; d <= 6; d++) {
+    if (Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) < 1e-9) return d;
+  }
+  return 6;
+}
+
 function axisRef(prefix: 'x' | 'y', panelIndex: number): string {
   return panelIndex === 0 ? prefix : `${prefix}${panelIndex + 1}`;
 }
@@ -53,8 +100,9 @@ function buildLegendConfig(style: PlotStudioConfig['style'], fontColor: string) 
 export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryResponse | null): BuiltPlotlySpec {
   const { style, series, groups, panels, referenceLines, annotations } = config;
   const isDark = style.theme === 'dark';
-  const fontColor = isDark ? '#F1F5F9' : '#0F172A';
-  const lineColor = isDark ? '#94A3B8' : '#1E293B';
+  const isPub = style.theme === 'publication';
+  const fontColor = isDark ? '#F1F5F9' : isPub ? '#000000' : '#0F172A';
+  const lineColor = isDark ? '#94A3B8' : isPub ? '#000000' : '#1E293B';
 
   const isSubplots = style.layoutMode === 'subplots';
   const rows = isSubplots ? Math.max(1, style.gridRows) : 1;
@@ -335,19 +383,31 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     axisCfg: AxisOverride,
     showGrid: boolean,
     matchesAxis?: string,
-    showTitle = true
+    showTitle = true,
+    autoRange?: [number, number],
+    lengthPx?: number,
+    prefix: 'x' | 'y' = 'x'
   ) => {
     const minN = parseOptionalNumber(axisCfg.min);
     const maxN = parseOptionalNumber(axisCfg.max);
     const dtickN = parseOptionalNumber(axisCfg.dtick);
+    const manualRange = minN !== null && maxN !== null;
+    // Ticks uniformes (0.0, 0.5, 1.0 ...) como o matplotlib; só em eixo único com range conhecido
+    const knownRange: [number, number] | undefined = manualRange ? [minN as number, maxN as number] : autoRange;
+    const niceDtick =
+      isPub && !isSubplots && dtickN === null && knownRange && axisCfg.scale === 'linear' && lengthPx
+        ? niceStep(knownRange, Math.max(2, Math.floor(lengthPx / (style.tickFontSize * (prefix === 'x' ? 5 : 2.2))))) || null
+        : null;
+    const padded = isPub && Boolean(autoRange) && axisCfg.scale === 'linear' && minN === null && maxN === null;
     const obj: Record<string, unknown> = {
       title: showTitle && axisCfg.label
         ? { text: axisCfg.label, font: { family: style.fontFamily, size: style.axisTitleFontSize, color: fontColor } }
         : undefined,
       type: axisCfg.scale,
-      range: minN !== null && maxN !== null ? [minN, maxN] : undefined,
-      autorange: minN !== null && maxN !== null ? false : true,
-      dtick: dtickN !== null ? dtickN : undefined,
+      range: manualRange ? [minN as number, maxN as number] : padded ? autoRange : undefined,
+      autorange: !(manualRange || padded),
+      dtick: dtickN !== null ? dtickN : niceDtick ?? undefined,
+      tickformat: niceDtick ? `.${decimalsOf(niceDtick)}f` : undefined,
       ticks: style.ticksDirection,
       ticklen: 5,
       tickwidth: style.spineWidth,
@@ -356,7 +416,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       showline: true,
       linecolor: lineColor,
       linewidth: style.spineWidth,
-      mirror: style.mirrorSpines ? 'ticks' : false,
+      mirror: style.mirrorSpines ? true : false,
       showgrid: showGrid,
       gridcolor: style.gridColor,
       griddash: style.gridDash,
@@ -389,8 +449,21 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     const showXTitle = !isSubplots || isIndep || !style.sharedX || pRow === rows - 1;
     const showYTitle = !isSubplots || isIndep || !style.sharedY || pCol === 0;
 
-    layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle);
-    layout[layoutAxisKey('yaxis', p)] = buildAxisObj(effY, style.showGridY, matchY, showYTitle);
+    // Eixos ligados (matches) herdam o range do painel 0, então ele cobre todos os painéis ligados
+    const xRefs = new Set<string>([axisRef('x', p)]);
+    const yRefs = new Set<string>([axisRef('y', p)]);
+    if (p === 0 && isSubplots && style.syncAxes) {
+      for (let q = 1; q < panelCount; q++) {
+        if (style.sharedX) xRefs.add(axisRef('x', q));
+        if (style.sharedY) yRefs.add(axisRef('y', q));
+      }
+    }
+    const onlyLines = traces.every((t) => t.type === 'scatter');
+    const autoX = onlyLines && !matchX ? paddedRange(traces, 'x', xRefs) : undefined;
+    const autoY = onlyLines && !matchY ? paddedRange(traces, 'y', yRefs) : undefined;
+
+    layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle, autoX, widthPx - style.marginLeft - style.marginRight, 'x');
+    layout[layoutAxisKey('yaxis', p)] = buildAxisObj(effY, style.showGridY, matchY, showYTitle, autoY, heightPx - style.marginTop - style.marginBottom, 'y');
 
     // Panel subtitle annotation above subplot
     if (isSubplots && panelCfg?.title) {

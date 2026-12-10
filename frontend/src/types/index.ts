@@ -118,7 +118,7 @@ export type ChartType = 'line' | 'markers' | 'scatter' | 'area' | 'histogram' | 
 export type LineDash = 'solid' | 'dash' | 'dot' | 'dashdot';
 export type MarkerSymbol = 'circle' | 'square' | 'diamond' | 'triangle-up' | 'cross' | 'x';
 export type ThemeName = 'publication' | 'minimal' | 'dark';
-export type PaletteName = 'okabe-ito' | 'nature' | 'viridis' | 'plasma' | 'tab10';
+export type PaletteName = 'okabe-ito' | 'nature' | 'viridis' | 'plasma' | 'tab10' | 'md-script';
 
 export interface SeriesConfig {
   id: string;
