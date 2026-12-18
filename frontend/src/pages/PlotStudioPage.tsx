@@ -8,7 +8,6 @@ import {
   Palette,
   RefreshCw,
   Save,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
@@ -315,45 +314,6 @@ export const PlotStudioPage: React.FC = () => {
   // Zero-latency in-memory Plotly spec rebuild on ANY cosmetic change!
   const spec = useMemo(() => buildPlotlySpec(config, queryData), [config, queryData]);
 
-  const applyQuickTemplate = (tpl: 'rmsd' | 'rmsf' | 'box') => {
-    setConfig((prev) => {
-      if (tpl === 'rmsd') {
-        return {
-          ...prev,
-          style: {
-            ...prev.style,
-            title: prev.style.title || 'RMSD ao longo da trajetória',
-            xAxis: { ...prev.style.xAxis, label: timeAxisLabel(prev.timeAxis ?? DEFAULT_TIME_AXIS, prev.style.theme === 'publication') },
-            yAxis: { ...prev.style.yAxis, label: 'RMSD (Å)' },
-          },
-          series: prev.series.map((s) => ({ ...s, chartType: 'line' })),
-        };
-      }
-      if (tpl === 'rmsf') {
-        return {
-          ...prev,
-          style: {
-            ...prev.style,
-            title: prev.style.title || 'RMSF por Resíduo',
-            xAxis: { ...prev.style.xAxis, label: 'Resíduo' },
-            yAxis: { ...prev.style.yAxis, label: 'RMSF (Å)' },
-          },
-          series: prev.series.map((s) => ({ ...s, chartType: 'line' })),
-        };
-      }
-      return {
-        ...prev,
-        style: {
-          ...prev.style,
-          title: prev.style.title || 'Distribuição Comparativa',
-          xAxis: { ...prev.style.xAxis, label: 'Condição' },
-          yAxis: { ...prev.style.yAxis, label: 'RMSD (Å)' },
-        },
-        series: prev.series.map((s) => ({ ...s, chartType: 'box' })),
-      };
-    });
-  };
-
   // Parâmetros de tempo -> x_scale/x_offset de todas as séries + rótulo do eixo X
   const handleChangeTimeAxis = (next: TimeAxisConfig) => {
     const { xScale, xOffset } = timeAxisToTransform(next);
@@ -478,34 +438,6 @@ export const PlotStudioPage: React.FC = () => {
               Prévia simplificada (exporta com todos os pontos)
             </span>
           )}
-        </div>
-
-        {/* Quick MD templates */}
-        <div className="hidden lg:flex items-center gap-1 border border-[#DCE3EB] rounded-md p-0.5 bg-slate-50 text-xs">
-          <span className="px-2 text-[11px] text-[#64748B] flex items-center gap-1">
-            <Sparkles className="w-3 h-3" /> Modelo:
-          </span>
-          <button
-            onClick={() => applyQuickTemplate('rmsd')}
-            title="Rótulos de RMSD (eixo Y em Å, linhas)"
-            className="px-2 py-1 rounded hover:bg-white text-[#334155] font-medium cursor-pointer"
-          >
-            RMSD
-          </button>
-          <button
-            onClick={() => applyQuickTemplate('rmsf')}
-            title="Rótulos de RMSF por resíduo"
-            className="px-2 py-1 rounded hover:bg-white text-[#334155] font-medium cursor-pointer"
-          >
-            RMSF
-          </button>
-          <button
-            onClick={() => applyQuickTemplate('box')}
-            title="Boxplot por série"
-            className="px-2 py-1 rounded hover:bg-white text-[#334155] font-medium cursor-pointer"
-          >
-            Boxplot
-          </button>
         </div>
 
         {/* Presets, Save Project, Export */}
