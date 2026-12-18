@@ -4,9 +4,11 @@ import {
   AllCommunityModule,
   ModuleRegistry,
   themeQuartz,
+  colorSchemeDark,
   type ColDef,
   type GridApi,
 } from 'ag-grid-community';
+import { useTheme } from '../context/ThemeContext';
 import { AgGridReact } from 'ag-grid-react';
 import {
   ArrowLeft,
@@ -57,6 +59,7 @@ async function copyToClipboard(text: string): Promise<void> {
 }
 
 export const TablePage: React.FC = () => {
+  const { theme: appTheme } = useTheme();
   const { nodeId } = useParams();
   const navigate = useNavigate();
   const nid = Number(nodeId);
@@ -611,7 +614,7 @@ export const TablePage: React.FC = () => {
       <div className="flex-1 min-h-0 p-3">
         <div className="w-full h-full border border-[#DCE3EB] rounded-md overflow-hidden bg-white">
           <AgGridReact
-            theme={themeQuartz}
+            theme={appTheme === 'dark' ? themeQuartz.withPart(colorSchemeDark) : themeQuartz}
             suppressFieldDotNotation={true}
             rowData={editMode ? editRows : rows}
             columnDefs={colDefs}

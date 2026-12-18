@@ -2,8 +2,11 @@ import React, { useEffect, useRef } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import type { BuiltPlotlySpec } from './buildPlotlySpec';
 
-function axesSignature(layout: Record<string, unknown>): string {
-  const parts: unknown[] = [];
+// Assinatura do que o Plotly congela no 1º desenho: definição dos eixos e tipos de traço
+// (trocar boxplot -> violino com `react` deixa o violino achatado).
+function plotSignature(spec: BuiltPlotlySpec): string {
+  const layout = spec.layout;
+  const parts: unknown[] = [Array.from(new Set(spec.data.map((t) => t.type)))];
   for (const key of Object.keys(layout).sort()) {
     if (!/^[xy]axis\d*$/.test(key)) continue;
     const ax = layout[key] as Record<string, unknown>;
@@ -38,8 +41,8 @@ export const PlotCanvas: React.FC<Props> = ({ spec, hasData }) => {
 
     // O Plotly guarda a faixa inicial dos eixos só no primeiro desenho e o `react` não a atualiza. Se o eixo
     // mudar (ex.: Frame -> ns), "Reset axes" restauraria a faixa antiga com o passo de ticks novo (milhares de
-    // ticks = aba travada). Quando a definição dos eixos muda, recriamos o gráfico do zero.
-    const sig = axesSignature(spec.layout);
+    // ticks = aba travada). Quando a definição dos eixos ou os tipos de traço mudam, recriamos o gráfico do zero.
+    const sig = plotSignature(spec);
     if (axesSigRef.current !== null && axesSigRef.current !== sig) {
       Plotly.purge(el);
       Plotly.newPlot(el, spec.data as Plotly.Data[], spec.layout as Partial<Plotly.Layout>, config);
@@ -73,7 +76,7 @@ export const PlotCanvas: React.FC<Props> = ({ spec, hasData }) => {
 
   return (
     <div className="flex-1 overflow-auto p-6 flex items-start justify-center bg-[#EEF2F6]">
-      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-sm overflow-hidden">
+      <div className="keep-light bg-white border border-[#CBD5E1] shadow-xs rounded-sm overflow-hidden">
         <div ref={containerRef} />
       </div>
     </div>

@@ -47,3 +47,81 @@ html, body, #root {
 ::-webkit-scrollbar-thumb:hover {
   background: #94A3B8;
 }
+
+/* ============ Tema escuro da interface ============
+   Ativado pela classe `dark` no <html>. Só a interface escurece: os gráficos (Plotly) mantêm o tema
+   próprio e a moldura `.keep-light` do preview continua clara. */
+:root.dark {
+  color-scheme: dark;
+  --bg-canvas: #0B1220;
+  --bg-surface: #111A2B;
+  --border-subtle: #243247;
+  --ink-primary: #E6EDF6;
+  --ink-secondary: #A9B7C9;
+}
+.dark ::placeholder { color: #6B7C93; }
+.dark ::-webkit-scrollbar-thumb { background: #34445C; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #4A5D78; }
+.dark .mono-data { color-scheme: dark; }
+.dark .bg-white:not(.keep-light) { background-color: #111A2B; }
+.dark .bg-\[\#F6F8FA\] { background-color: #0B1220; }
+.dark .bg-\[\#EEF2F6\] { background-color: #0E1626; }
+.dark .bg-\[\#F8FAFC\] { background-color: #152033; }
+.dark .bg-slate-50 { background-color: #152033; }
+.dark .bg-slate-50\/70 { background-color: #152033; }
+.dark .bg-slate-100 { background-color: #1B2A40; }
+.dark .bg-\[\#DCE3EB\] { background-color: #243247; }
+.dark .bg-\[\#ECFEFF\] { background-color: rgba(34,184,214,.16); }
+.dark .bg-cyan-50 { background-color: rgba(34,184,214,.16); }
+.dark .bg-cyan-50\/30 { background-color: rgba(34,184,214,.10); }
+.dark .bg-rose-50 { background-color: rgba(244,63,94,.14); }
+.dark .bg-amber-50 { background-color: rgba(245,158,11,.14); }
+.dark .bg-emerald-50 { background-color: rgba(16,185,129,.14); }
+.dark .bg-blue-50 { background-color: rgba(59,130,246,.15); }
+.dark .hover\:bg-white:hover { background-color: #152033; }
+.dark .hover\:bg-white\/70:hover { background-color: #152033; }
+.dark .hover\:bg-slate-50:hover { background-color: #152033; }
+.dark .hover\:bg-slate-50\/70:hover { background-color: #152033; }
+.dark .hover\:bg-slate-100:hover { background-color: #1B2A40; }
+.dark .hover\:bg-slate-200:hover { background-color: #243247; }
+.dark .hover\:bg-slate-200\/60:hover { background-color: #243247; }
+.dark .hover\:bg-\[\#ECFEFF\]:hover { background-color: rgba(34,184,214,.22); }
+.dark .hover\:bg-cyan-100:hover { background-color: rgba(34,184,214,.24); }
+.dark .hover\:bg-rose-50:hover { background-color: rgba(244,63,94,.20); }
+.dark .hover\:bg-amber-100:hover { background-color: rgba(245,158,11,.22); }
+.dark .hover\:bg-blue-100:hover { background-color: rgba(59,130,246,.24); }
+.dark .text-\[\#0F172A\] { color: #E6EDF6; }
+.dark .hover\:text-\[\#0F172A\]:hover { color: #E6EDF6; }
+.dark .text-\[\#334155\] { color: #CBD5E1; }
+.dark .text-\[\#475569\] { color: #A9B7C9; }
+.dark .text-\[\#64748B\] { color: #8C9BB0; }
+.dark .text-slate-500 { color: #94A3B8; }
+.dark .hover\:text-slate-600:hover { color: #CBD5E1; }
+.dark .text-\[\#0E7490\] { color: #38C6E4; }
+.dark .hover\:text-\[\#0E7490\]:hover { color: #38C6E4; }
+.dark .text-\[\#BE123C\] { color: #FB7185; }
+.dark .hover\:text-\[\#BE123C\]:hover { color: #FB7185; }
+.dark .text-\[\#B91C1C\] { color: #F87171; }
+.dark .text-\[\#1D4ED8\] { color: #60A5FA; }
+.dark .text-\[\#0F766E\] { color: #2DD4BF; }
+.dark .text-emerald-800 { color: #6EE7B7; }
+.dark .text-emerald-700 { color: #6EE7B7; }
+.dark .text-amber-900 { color: #FCD34D; }
+.dark .text-amber-800 { color: #FCD34D; }
+.dark .text-amber-700 { color: #FBBF24; }
+.dark .text-amber-600 { color: #FBBF24; }
+.dark .border-\[\#CBD5E1\] { border-color: #34445C; }
+.dark .border-\[\#DCE3EB\] { border-color: #243247; }
+.dark .border-slate-100 { border-color: #1B2A40; }
+.dark .border-\[\#0E7490\] { border-color: #38C6E4; }
+.dark .border-rose-200 { border-color: rgba(244,63,94,.38); }
+.dark .border-rose-300 { border-color: rgba(244,63,94,.5); }
+.dark .border-cyan-200 { border-color: rgba(34,184,214,.38); }
+.dark .border-cyan-300 { border-color: rgba(34,184,214,.5); }
+.dark .border-amber-200 { border-color: rgba(245,158,11,.38); }
+.dark .border-amber-300 { border-color: rgba(245,158,11,.5); }
+.dark .border-emerald-200 { border-color: rgba(16,185,129,.38); }
+.dark .border-blue-200 { border-color: rgba(59,130,246,.4); }
+.dark .divide-\[\#DCE3EB\] > :not(:last-child) { border-color: #243247; }
+.dark .file\:bg-white::file-selector-button { background-color: #111A2B; }
+.dark .keep-light, .dark .keep-light * { color-scheme: light; }

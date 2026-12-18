@@ -128,6 +128,16 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
   const traces: Record<string, unknown>[] = [];
   const concatBoundaryShapes: Record<string, unknown>[] = [];
 
+  // Boxplot/violino se posicionam por categoria (nome da série): o eixo X desses painéis precisa ser 'category'.
+  // Nomes repetidos (ex.: várias "rmsd") ganham sufixo para não caírem na mesma posição.
+  const categoryXAxes = new Set<string>();
+  const labelUse = new Map<string, number>();
+  const uniqueLabel = (name: string) => {
+    const n = (labelUse.get(name) ?? 0) + 1;
+    labelUse.set(name, n);
+    return n === 1 ? name : `${name} (${n})`;
+  };
+
   // 1. Individual series traces
   for (const s of series) {
     if (!s.visible) continue;
@@ -162,10 +172,12 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         marker: { color: s.color, line: { color: fontColor, width: 0.5 } },
       });
     } else if (effectiveType === 'box' && sData.summary && sData.summary.count > 0) {
+      const pos = uniqueLabel(s.name);
+      categoryXAxes.add(xa);
       traces.push({
         type: 'box',
         name: s.name,
-        x: [s.name],
+        x: [pos],
         q1: [sData.summary.q1],
         median: [sData.summary.median],
         q3: [sData.summary.q3],
@@ -181,9 +193,12 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         fillcolor: hexToRgba(s.color, 0.3),
       });
     } else if (effectiveType === 'violin' && sData.sample_y) {
+      const pos = uniqueLabel(s.name);
+      categoryXAxes.add(xa);
       traces.push({
         type: 'violin',
         name: s.name,
+        x0: pos,
         y: sData.sample_y,
         xaxis: xa,
         yaxis: ya,
@@ -413,7 +428,8 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     autoRange?: [number, number],
     lengthPx?: number,
     prefix: 'x' | 'y' = 'x',
-    padActive = false
+    padActive = false,
+    categoryX = false
   ) => {
     const minN = parseOptionalNumber(axisCfg.min);
     const maxN = parseOptionalNumber(axisCfg.max);
@@ -425,7 +441,8 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       !manualRange && (minN !== null || maxN !== null) && autoRange && axisCfg.scale === 'linear'
         ? [minN ?? autoRange[0], maxN ?? autoRange[1]]
         : undefined;
-    const padded = padActive && Boolean(autoRange) && axisCfg.scale === 'linear' && minN === null && maxN === null;
+    const isCategory = prefix === 'x' && categoryX;
+    const padded = !isCategory && padActive && Boolean(autoRange) && axisCfg.scale === 'linear' && minN === null && maxN === null;
     const knownRange: [number, number] | undefined = manualRange
       ? [minN as number, maxN as number]
       : partialRange ?? (padded ? autoRange : undefined);
@@ -437,11 +454,11 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       title: showTitle && axisCfg.label
         ? { text: axisCfg.label, font: { family: style.fontFamily, size: style.axisTitleFontSize, color: fontColor } }
         : undefined,
-      type: axisCfg.scale,
-      range: knownRange,
-      autorange: !knownRange,
-      dtick: dtickN !== null ? dtickN : niceDtick ?? undefined,
-      tickformat: niceDtick ? `.${decimalsOf(niceDtick)}f` : undefined,
+      type: categoryX ? 'category' : axisCfg.scale,
+      range: categoryX ? undefined : knownRange,
+      autorange: categoryX ? true : !knownRange,
+      dtick: categoryX ? undefined : dtickN !== null ? dtickN : niceDtick ?? undefined,
+      tickformat: niceDtick && !categoryX ? `.${decimalsOf(niceDtick)}f` : undefined,
       ticks: style.ticksDirection,
       ticklen: 5,
       tickwidth: style.spineWidth,
@@ -496,7 +513,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     const autoX = onlyLines && !matchX ? paddedRange(traces, 'x', xRefs, style.autoPadX ?? 0, 0) : undefined;
     const autoY = onlyLines && !matchY ? paddedRange(traces, 'y', yRefs, style.autoPadY ?? 0, style.autoClipY ?? 0) : undefined;
 
-    layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle, autoX, widthPx - style.marginLeft - style.marginRight, 'x', style.autoPadX !== undefined);
+    layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle, autoX, widthPx - style.marginLeft - style.marginRight, 'x', style.autoPadX !== undefined, categoryXAxes.has(axisRef('x', p)));
     layout[layoutAxisKey('yaxis', p)] = buildAxisObj(effY, style.showGridY, matchY, showYTitle, autoY, heightPx - style.marginTop - style.marginBottom, 'y', style.autoPadY !== undefined);
 
     // Panel subtitle annotation above subplot

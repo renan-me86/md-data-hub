@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Activity, Lock, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../api/client';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -24,7 +25,8 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F6F8FA]">
+    <div className="min-h-screen flex bg-[#F6F8FA] relative">
+      <ThemeToggle className="absolute top-4 right-4 z-10 bg-white" />
       <div className="hidden lg:flex lg:w-[44%] bg-[#0F172A] text-slate-100 flex-col justify-between p-12 border-r border-slate-800">
         <div>
           <div className="flex items-center gap-3">

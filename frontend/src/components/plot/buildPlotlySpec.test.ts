@@ -395,3 +395,35 @@ describe('title space', () => {
     expect(withBoth).toBeGreaterThan(withTitle);
   });
 });
+
+describe('box and violin', () => {
+  const mkSeries = (id: string, chartType: string) =>
+    ({ id, visible: true, groupId: '', panelIndex: 0, chartType, name: 'rmsd', color: '#000', lineWidth: 2, lineDash: 'solid', opacity: 1, markerSymbol: 'circle', markerSize: 5 }) as never;
+  const sd = { count: 10, min: 0, q1: 1, median: 2, q3: 3, max: 4, mean: 2, std: 1 };
+  const data = {
+    mode: 'preview',
+    any_downsampled: false,
+    series: {
+      a: { x: [], y: [], summary: sd, sample_y: [1, 2, 3] },
+      b: { x: [], y: [], summary: sd, sample_y: [1, 2, 3] },
+    },
+    groups: {},
+  } as unknown as PlotQueryResponse;
+
+  it('uses a category x axis and unique positions for same-named boxplots', () => {
+    const cfg = createInitialStudioConfig();
+    cfg.series = [mkSeries('a', 'box'), mkSeries('b', 'box')];
+    const spec = buildPlotlySpec(cfg, data);
+    expect((spec.layout.xaxis as { type: string }).type).toBe('category');
+    expect(spec.data.map((t) => (t.x as string[])[0])).toEqual(['rmsd', 'rmsd (2)']);
+  });
+
+  it('positions violins by unique category', () => {
+    const cfg = createInitialStudioConfig();
+    cfg.series = [mkSeries('a', 'violin'), mkSeries('b', 'violin')];
+    const spec = buildPlotlySpec(cfg, data);
+    expect((spec.layout.xaxis as { type: string; range?: unknown }).type).toBe('category');
+    expect((spec.layout.xaxis as { range?: unknown }).range).toBeUndefined();
+    expect(spec.data.map((t) => t.x0)).toEqual(['rmsd', 'rmsd (2)']);
+  });
+});

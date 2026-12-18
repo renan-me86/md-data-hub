@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError } from '../api/client';
+import { ThemeToggle } from './ThemeToggle';
 
 export const AppShell: React.FC = () => {
   const { user, logout } = useAuth();
@@ -104,6 +105,7 @@ export const AppShell: React.FC = () => {
               <span>Sair</span>
             </button>
           </div>
+          <ThemeToggle withLabel className="w-full" />
         </div>
       </aside>
 
