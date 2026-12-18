@@ -4,6 +4,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+rmsd2.py
+
 
 # Node / Frontend
 frontend/node_modules/
@@ -19,3 +21,11 @@ data/
 Thumbs.db
 .superpowers/
 nohup.out
+
+# trajetórias brutas (centenas de MB)
+*.mdcrd
+*.nc
+
+# material local (não versionar)
+/gráficos/
+/scripts/

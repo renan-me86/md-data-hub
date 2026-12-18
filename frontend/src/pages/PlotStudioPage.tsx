@@ -23,6 +23,7 @@ import type {
   PlotStudioConfig,
   SeriesConfig,
   StyleConfig,
+  TimeAxisConfig,
   WorkspaceItem,
 } from '../types';
 import { FilePickerModal } from '../components/FilePickerModal';
@@ -33,7 +34,14 @@ import { AxesTab } from '../components/plot/AxesTab';
 import { LegendAnnotationsTab } from '../components/plot/LegendAnnotationsTab';
 import { buildPlotlySpec } from '../components/plot/buildPlotlySpec';
 import { exportFigurePdf, exportFigurePng, exportFigureSvg } from '../components/plot/exportPlot';
-import { createInitialStudioConfig, defaultPanelOverride, PALETTES } from '../components/plot/palettes';
+import {
+  createInitialStudioConfig,
+  DEFAULT_TIME_AXIS,
+  defaultPanelOverride,
+  PALETTES,
+  timeAxisLabel,
+  timeAxisToTransform,
+} from '../components/plot/palettes';
 
 type InspectorTab = 'series' | 'layout' | 'axes' | 'legend';
 
@@ -83,6 +91,7 @@ export const PlotStudioPage: React.FC = () => {
 
   const addNodesToConfig = useCallback((nodes: NodeItem[]) => {
     setConfig((prev) => {
+      const timeTransform = timeAxisToTransform(prev.timeAxis ?? DEFAULT_TIME_AXIS);
       const paletteColors = PALETTES[prev.style.palette].colors;
       const newSeries: SeriesConfig[] = nodes.map((n, idx) => {
         const color = paletteColors[(prev.series.length + idx) % paletteColors.length];
@@ -99,8 +108,8 @@ export const PlotStudioPage: React.FC = () => {
           name: inferredName,
           xCol: '',
           yCol: '',
-          xScale: 1,
-          xOffset: 0,
+          xScale: timeTransform.xScale,
+          xOffset: timeTransform.xOffset,
           yScale: 1,
           yOffset: 0,
           rollingWindow: 1,
@@ -314,7 +323,7 @@ export const PlotStudioPage: React.FC = () => {
           style: {
             ...prev.style,
             title: prev.style.title || 'RMSD ao longo da trajetória',
-            xAxis: { ...prev.style.xAxis, label: 'Tempo (ns)' },
+            xAxis: { ...prev.style.xAxis, label: timeAxisLabel(prev.timeAxis ?? DEFAULT_TIME_AXIS, prev.style.theme === 'publication') },
             yAxis: { ...prev.style.yAxis, label: 'RMSD (Å)' },
           },
           series: prev.series.map((s) => ({ ...s, chartType: 'line' })),
@@ -343,6 +352,20 @@ export const PlotStudioPage: React.FC = () => {
         series: prev.series.map((s) => ({ ...s, chartType: 'box' })),
       };
     });
+  };
+
+  // Parâmetros de tempo -> x_scale/x_offset de todas as séries + rótulo do eixo X
+  const handleChangeTimeAxis = (next: TimeAxisConfig) => {
+    const { xScale, xOffset } = timeAxisToTransform(next);
+    setConfig((prev) => ({
+      ...prev,
+      timeAxis: next,
+      series: prev.series.map((s) => ({ ...s, xScale, xOffset })),
+      style: {
+        ...prev.style,
+        xAxis: { ...prev.style.xAxis, label: timeAxisLabel(next, prev.style.theme === 'publication') },
+      },
+    }));
   };
 
   const handleApplyPalette = (palette: PaletteName) => {
@@ -452,7 +475,7 @@ export const PlotStudioPage: React.FC = () => {
           {querying && <RefreshCw className="w-3.5 h-3.5 text-[#0E7490] animate-spin shrink-0" />}
           {queryData?.any_downsampled && (
             <span className="hidden xl:inline-block text-[11px] px-2 py-0.5 rounded bg-slate-100 text-[#475569]">
-              Preview fluido (LTTB)
+              Prévia simplificada (exporta com todos os pontos)
             </span>
           )}
         </div>
@@ -464,18 +487,21 @@ export const PlotStudioPage: React.FC = () => {
           </span>
           <button
             onClick={() => applyQuickTemplate('rmsd')}
+            title="Rótulos de RMSD (eixo Y em Å, linhas)"
             className="px-2 py-1 rounded hover:bg-white text-[#334155] font-medium cursor-pointer"
           >
             RMSD
           </button>
           <button
             onClick={() => applyQuickTemplate('rmsf')}
+            title="Rótulos de RMSF por resíduo"
             className="px-2 py-1 rounded hover:bg-white text-[#334155] font-medium cursor-pointer"
           >
             RMSF
           </button>
           <button
             onClick={() => applyQuickTemplate('box')}
+            title="Boxplot por série"
             className="px-2 py-1 rounded hover:bg-white text-[#334155] font-medium cursor-pointer"
           >
             Boxplot
@@ -486,13 +512,15 @@ export const PlotStudioPage: React.FC = () => {
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => setPresetsOpen(true)}
+            title="Estilos salvos: aparência da figura (cores, fontes, eixos), sem os dados"
             className="px-2.5 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded-md hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>Presets</span>
+            <span>Estilos</span>
           </button>
 
           <button
+            title="Salva figura completa: arquivos, séries, tempo e estilo"
             onClick={() => {
               if (!projName) setProjName(config.style.title || 'Nova Figura MD');
               setSaveProjectOpen(true);
@@ -608,6 +636,8 @@ export const PlotStudioPage: React.FC = () => {
                 series={config.series}
                 groups={config.groups}
                 palette={config.style.palette}
+                timeAxis={config.timeAxis ?? DEFAULT_TIME_AXIS}
+                onChangeTimeAxis={handleChangeTimeAxis}
                 layoutMode={config.style.layoutMode}
                 panelCount={panelCount}
                 queryData={queryData}
@@ -849,7 +879,7 @@ export const PlotStudioPage: React.FC = () => {
         <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Presets cosméticos salvos</h3>
+              <h3 className="text-sm font-semibold">Estilos salvos</h3>
               <button
                 onClick={() => setPresetsOpen(false)}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"

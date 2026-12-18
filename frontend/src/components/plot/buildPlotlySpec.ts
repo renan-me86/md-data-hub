@@ -18,10 +18,11 @@ function parseOptionalNumber(val: string): number | null {
 function paddedRange(
   traces: Record<string, unknown>[],
   prefix: 'x' | 'y',
-  refs: Set<string>
+  refs: Set<string>,
+  padPct: number,
+  clipPct = 0
 ): [number, number] | undefined {
-  let lo = Infinity;
-  let hi = -Infinity;
+  const vals: number[] = [];
   for (const t of traces) {
     if (t.type !== 'scatter' || t.hoverinfo === 'skip') continue;
     const ref = (t[prefix === 'x' ? 'xaxis' : 'yaxis'] as string | undefined) ?? prefix;
@@ -29,14 +30,27 @@ function paddedRange(
     const arr = t[prefix] as unknown;
     if (!Array.isArray(arr)) continue;
     for (const v of arr) {
-      if (typeof v === 'number' && Number.isFinite(v)) {
-        if (v < lo) lo = v;
-        if (v > hi) hi = v;
-      }
+      if (typeof v === 'number' && Number.isFinite(v)) vals.push(v);
     }
   }
-  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return undefined;
-  const pad = (hi - lo) * 0.05 || Math.abs(hi) * 0.05 || 1;
+  if (vals.length === 0) return undefined;
+  let lo: number;
+  let hi: number;
+  if (clipPct > 0 && vals.length > 20) {
+    vals.sort((a, b) => a - b);
+    const q = (f: number) => vals[Math.min(vals.length - 1, Math.max(0, Math.round(f * (vals.length - 1))))];
+    lo = q(clipPct / 100);
+    hi = q(1 - clipPct / 100);
+  } else {
+    lo = Infinity;
+    hi = -Infinity;
+    for (const v of vals) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  const f = Math.max(0, padPct) / 100;
+  const pad = (hi - lo) * f || (f > 0 ? Math.abs(hi) * f || 1 : 0);
   return [lo - pad, hi + pad];
 }
 
@@ -337,11 +351,18 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
   const widthPx = toPixels(style.width, style.widthUnit);
   const heightPx = toPixels(style.height, style.widthUnit);
 
+  const subFont = Math.max(10, style.titleFontSize - 4);
   const titleText = style.subtitle
-    ? `${style.title}<br><span style="font-size:${Math.max(10, style.titleFontSize - 4)}px;color:${
+    ? `${style.title}<br><span style="font-size:${subFont}px;color:${
         isDark ? '#94A3B8' : '#475569'
       }">${style.subtitle}</span>`
     : style.title;
+
+  // Reserva espaço no topo para título (+ subtítulo); sem isso, com margem pequena o título é cortado
+  const titleSpace = titleText
+    ? Math.round(style.titleFontSize * 1.4 + (style.subtitle ? subFont * 1.5 : 0) + 20)
+    : 0;
+  const marginTop = Math.max(style.marginTop, titleSpace);
 
   const layout: Record<string, unknown> = {
     width: widthPx,
@@ -355,10 +376,15 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
           font: { family: style.fontFamily, size: style.titleFontSize, color: fontColor },
           x: 0.5,
           xanchor: 'center',
+          yref: 'container',
+          y: 1,
+          yanchor: 'top',
+          // Com subtítulo (2 linhas) o Plotly ancora o bloco ~1 linha acima do topo; compensa para não cortar
+          pad: { t: 10 + (style.subtitle ? Math.round(style.titleFontSize * 1.1) : 0) },
         }
       : undefined,
     margin: {
-      t: style.marginTop,
+      t: marginTop,
       r: style.marginRight,
       b: style.marginBottom,
       l: style.marginLeft,
@@ -386,26 +412,34 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     showTitle = true,
     autoRange?: [number, number],
     lengthPx?: number,
-    prefix: 'x' | 'y' = 'x'
+    prefix: 'x' | 'y' = 'x',
+    padActive = false
   ) => {
     const minN = parseOptionalNumber(axisCfg.min);
     const maxN = parseOptionalNumber(axisCfg.max);
     const dtickN = parseOptionalNumber(axisCfg.dtick);
     const manualRange = minN !== null && maxN !== null;
     // Ticks uniformes (0.0, 0.5, 1.0 ...) como o matplotlib; só em eixo único com range conhecido
-    const knownRange: [number, number] | undefined = manualRange ? [minN as number, maxN as number] : autoRange;
+    // Só Mín ou só Máx preenchido: o outro limite vem dos dados
+    const partialRange: [number, number] | undefined =
+      !manualRange && (minN !== null || maxN !== null) && autoRange && axisCfg.scale === 'linear'
+        ? [minN ?? autoRange[0], maxN ?? autoRange[1]]
+        : undefined;
+    const padded = padActive && Boolean(autoRange) && axisCfg.scale === 'linear' && minN === null && maxN === null;
+    const knownRange: [number, number] | undefined = manualRange
+      ? [minN as number, maxN as number]
+      : partialRange ?? (padded ? autoRange : undefined);
     const niceDtick =
       isPub && !isSubplots && dtickN === null && knownRange && axisCfg.scale === 'linear' && lengthPx
         ? niceStep(knownRange, Math.max(2, Math.floor(lengthPx / (style.tickFontSize * (prefix === 'x' ? 5 : 2.2))))) || null
         : null;
-    const padded = isPub && Boolean(autoRange) && axisCfg.scale === 'linear' && minN === null && maxN === null;
     const obj: Record<string, unknown> = {
       title: showTitle && axisCfg.label
         ? { text: axisCfg.label, font: { family: style.fontFamily, size: style.axisTitleFontSize, color: fontColor } }
         : undefined,
       type: axisCfg.scale,
-      range: manualRange ? [minN as number, maxN as number] : padded ? autoRange : undefined,
-      autorange: !(manualRange || padded),
+      range: knownRange,
+      autorange: !knownRange,
       dtick: dtickN !== null ? dtickN : niceDtick ?? undefined,
       tickformat: niceDtick ? `.${decimalsOf(niceDtick)}f` : undefined,
       ticks: style.ticksDirection,
@@ -459,11 +493,11 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       }
     }
     const onlyLines = traces.every((t) => t.type === 'scatter');
-    const autoX = onlyLines && !matchX ? paddedRange(traces, 'x', xRefs) : undefined;
-    const autoY = onlyLines && !matchY ? paddedRange(traces, 'y', yRefs) : undefined;
+    const autoX = onlyLines && !matchX ? paddedRange(traces, 'x', xRefs, style.autoPadX ?? 0, 0) : undefined;
+    const autoY = onlyLines && !matchY ? paddedRange(traces, 'y', yRefs, style.autoPadY ?? 0, style.autoClipY ?? 0) : undefined;
 
-    layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle, autoX, widthPx - style.marginLeft - style.marginRight, 'x');
-    layout[layoutAxisKey('yaxis', p)] = buildAxisObj(effY, style.showGridY, matchY, showYTitle, autoY, heightPx - style.marginTop - style.marginBottom, 'y');
+    layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle, autoX, widthPx - style.marginLeft - style.marginRight, 'x', style.autoPadX !== undefined);
+    layout[layoutAxisKey('yaxis', p)] = buildAxisObj(effY, style.showGridY, matchY, showYTitle, autoY, heightPx - style.marginTop - style.marginBottom, 'y', style.autoPadY !== undefined);
 
     // Panel subtitle annotation above subplot
     if (isSubplots && panelCfg?.title) {

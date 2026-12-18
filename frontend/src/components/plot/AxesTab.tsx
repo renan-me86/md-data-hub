@@ -7,7 +7,7 @@ interface Props {
   onChangeStyle: (next: StyleConfig) => void;
 }
 
-const SYMBOLS = ['Å', 'nm', 'ns', 'ps', 'Δ', '±', '°C', 'K'];
+const SYMBOLS = ['Å', 'nm', 'ns', 'µs', 'K'];
 
 export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
   const patch = (p: Partial<StyleConfig>) => onChangeStyle({ ...style, ...p });
@@ -59,9 +59,25 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
             type="text"
             value={style.xAxis.dtick}
             onChange={(e) => patch({ xAxis: { ...style.xAxis, dtick: e.target.value } })}
-            placeholder="Passo tick"
+            placeholder="Passo dos ticks (auto)"
             className="px-2 py-1 border border-[#CBD5E1] rounded mono-data"
           />
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <label className="text-[10px] text-[#64748B]">
+            Margem auto (%)
+            <input
+              type="number"
+              min={0}
+              max={25}
+              step={0.5}
+              value={style.autoPadX ?? ''}
+              placeholder="padrão"
+              onChange={(e) => patch({ autoPadX: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })}
+              className="w-full px-2 py-1 border border-[#CBD5E1] rounded mono-data"
+              title="0 = a curva encosta nas bordas do gráfico"
+            />
+          </label>
         </div>
         <select
           value={style.xAxis.scale}
@@ -114,9 +130,38 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
             type="text"
             value={style.yAxis.dtick}
             onChange={(e) => patch({ yAxis: { ...style.yAxis, dtick: e.target.value } })}
-            placeholder="Passo tick"
+            placeholder="Passo dos ticks (auto)"
             className="px-2 py-1 border border-[#CBD5E1] rounded mono-data"
           />
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <label className="text-[10px] text-[#64748B]">
+            Margem auto (%)
+            <input
+              type="number"
+              min={0}
+              max={25}
+              step={0.5}
+              value={style.autoPadY ?? ''}
+              placeholder="padrão"
+              onChange={(e) => patch({ autoPadY: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })}
+              className="w-full px-2 py-1 border border-[#CBD5E1] rounded mono-data"
+              title="0 = a curva encosta nas bordas do gráfico"
+            />
+          </label>
+          <label className="text-[10px] text-[#64748B]">
+            Cortar picos (%)
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={0.1}
+              value={style.autoClipY ?? 0}
+              onChange={(e) => patch({ autoClipY: Math.min(10, Math.max(0, Number(e.target.value) || 0)) })}
+              className="w-full px-2 py-1 border border-[#CBD5E1] rounded mono-data"
+              title="Ignora esse % de pontos em cada ponta ao calcular o limite automático do eixo Y (picos isolados ficam cortados)"
+            />
+          </label>
         </div>
         <select
           value={style.yAxis.scale}
@@ -184,7 +229,7 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
         <div className="font-semibold text-[#0F172A]">Moldura, ticks e grade</div>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="text-[10px] text-[#64748B]">Direção ticks</label>
+            <label className="text-[10px] text-[#64748B]">Direção dos ticks</label>
             <select
               value={style.ticksDirection}
               onChange={(e) => patch({ ticksDirection: e.target.value as 'inside' | 'outside' | '' })}
@@ -196,7 +241,7 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
             </select>
           </div>
           <div>
-            <label className="text-[10px] text-[#64748B]">Espessura borda</label>
+            <label className="text-[10px] text-[#64748B]">Espessura da moldura</label>
             <input
               type="number"
               min={0.5}
@@ -224,7 +269,7 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
               checked={style.showMinorGrid}
               onChange={(e) => patch({ showMinorGrid: e.target.checked })}
             />
-            <span>Grade secundária</span>
+            <span>Grade secundária (entre ticks)</span>
           </label>
           <label className="flex items-center gap-1.5">
             <input
@@ -259,9 +304,9 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
             onChange={(e) => patch({ gridDash: e.target.value as LineDash })}
             className="px-2 py-1 border border-[#CBD5E1] rounded bg-white text-[11px]"
           >
-            <option value="solid">Grade sólida</option>
-            <option value="dot">Grade pontilhada</option>
-            <option value="dash">Grade tracejada</option>
+            <option value="solid">Grade: contínua</option>
+            <option value="dot">Grade: pontilhada</option>
+            <option value="dash">Grade: tracejada</option>
           </select>
         </div>
       </div>

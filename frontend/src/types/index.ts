@@ -222,6 +222,11 @@ export interface StyleConfig {
   legendFontSize: number;
   xAxis: AxisOverride;
   yAxis: AxisOverride;
+  /** Margem (%) somada aos limites automáticos de X/Y; 0 = curva encosta nas bordas. Indefinido = padrão do Plotly */
+  autoPadX?: number;
+  autoPadY?: number;
+  /** % de pontos ignorados em cada ponta ao calcular o limite automático de Y (corta picos isolados) */
+  autoClipY?: number;
   ticksDirection: 'inside' | 'outside' | '';
   mirrorSpines: boolean;
   spineWidth: number;
@@ -245,7 +250,23 @@ export interface StyleConfig {
   vSpacing: number;
 }
 
+export type TimeUnit = 'fs' | 'ps' | 'ns' | 'us';
+
+/** Conversão frame -> tempo do eixo X (transformação de dados: vira x_scale/x_offset no backend). */
+export interface TimeAxisConfig {
+  /** Intervalo entre frames consecutivos, na unidade `dtUnit` */
+  dt: number;
+  dtUnit: TimeUnit;
+  /** Unidade mostrada no eixo; 'frame' mantém o índice bruto do arquivo */
+  displayUnit: 'frame' | TimeUnit;
+  /** Deslocamento somado ao eixo X, na unidade exibida (ex.: tempo absoluto inicial da trajetória) */
+  offset: number;
+  /** Se verdadeiro, o 1º frame (índice 1 do cpptraj) fica em t = 0 */
+  zeroFirst: boolean;
+}
+
 export interface PlotStudioConfig {
+  timeAxis?: TimeAxisConfig;
   style: StyleConfig;
   series: SeriesConfig[];
   groups: GroupConfig[];

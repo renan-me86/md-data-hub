@@ -343,3 +343,55 @@ describe('buildPlotlySpec', () => {
     expect(specMulti.data[1].x).toEqual([100, 100, 200]);
   });
 });
+
+describe('auto axis limits', () => {
+  const mk = (pad: number, clip = 0) => {
+    const cfg = createInitialStudioConfig();
+    cfg.style.autoPadX = pad;
+    cfg.style.autoPadY = pad;
+    cfg.style.autoClipY = clip;
+    cfg.series = [{ id: 's1', visible: true, groupId: '', panelIndex: 0, chartType: 'line', name: 'a', color: '#000', lineWidth: 2, lineDash: 'solid', opacity: 1, markerSymbol: 'circle', markerSize: 5 } as never];
+    const y = Array.from({ length: 100 }, () => 1.0);
+    y[0] = 0.1; // pico isolado no início
+    const x = y.map((_, i) => i);
+    const data = { mode: 'preview', any_downsampled: false, series: { s1: { x, y } }, groups: {} } as unknown as PlotQueryResponse;
+    return buildPlotlySpec(cfg, data).layout as Record<string, { range?: number[] }>;
+  };
+
+  it('margin 0 makes the curve touch both x borders', () => {
+    expect(mk(0).xaxis.range).toEqual([0, 99]);
+  });
+
+  it('clipping ignores an isolated outlier in the y limits', () => {
+    expect(mk(0, 2).yaxis.range?.[0]).toBeCloseTo(1.0);
+    expect(mk(0, 0).yaxis.range?.[0]).toBeCloseTo(0.1);
+  });
+});
+
+describe('partial axis limits', () => {
+  it('uses data for the missing bound when only Min or only Max is filled', () => {
+    const cfg = createInitialStudioConfig();
+    cfg.style.autoPadX = 0;
+    cfg.style.xAxis.min = '10';
+    cfg.series = [{ id: 's1', visible: true, groupId: '', panelIndex: 0, chartType: 'line', name: 'a', color: '#000', lineWidth: 2, lineDash: 'solid', opacity: 1, markerSymbol: 'circle', markerSize: 5 } as never];
+    const x = Array.from({ length: 50 }, (_, i) => i * 2);
+    const data = { mode: 'preview', any_downsampled: false, series: { s1: { x, y: x } }, groups: {} } as unknown as PlotQueryResponse;
+    const layout = buildPlotlySpec(cfg, data).layout as Record<string, { range?: number[] }>;
+    expect(layout.xaxis.range).toEqual([10, 98]);
+  });
+});
+
+describe('title space', () => {
+  it('grows the top margin so the title and subtitle are not clipped', () => {
+    const cfg = createInitialStudioConfig();
+    const data = { mode: 'preview', any_downsampled: false, series: {}, groups: {} } as unknown as PlotQueryResponse;
+    const base = (buildPlotlySpec(cfg, data).layout.margin as { t: number }).t;
+    cfg.style.title = 'RMSD';
+    const withTitle = (buildPlotlySpec(cfg, data).layout.margin as { t: number }).t;
+    cfg.style.subtitle = '3 réplicas';
+    const withBoth = (buildPlotlySpec(cfg, data).layout.margin as { t: number }).t;
+    expect(base).toBe(cfg.style.marginTop);
+    expect(withTitle).toBeGreaterThan(base);
+    expect(withBoth).toBeGreaterThan(withTitle);
+  });
+});

@@ -2,6 +2,16 @@ import React, { useEffect, useRef } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import type { BuiltPlotlySpec } from './buildPlotlySpec';
 
+function axesSignature(layout: Record<string, unknown>): string {
+  const parts: unknown[] = [];
+  for (const key of Object.keys(layout).sort()) {
+    if (!/^[xy]axis\d*$/.test(key)) continue;
+    const ax = layout[key] as Record<string, unknown>;
+    parts.push([key, ax.range, ax.autorange, ax.dtick, ax.tickformat, ax.type]);
+  }
+  return JSON.stringify(parts);
+}
+
 interface Props {
   spec: BuiltPlotlySpec;
   hasData: boolean;
@@ -9,20 +19,34 @@ interface Props {
 
 export const PlotCanvas: React.FC<Props> = ({ spec, hasData }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const axesSigRef = useRef<string | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     if (!hasData) {
       Plotly.purge(el);
+      axesSigRef.current = null;
       return;
     }
 
-    Plotly.react(el, spec.data as Plotly.Data[], spec.layout as Partial<Plotly.Layout>, {
+    const config = {
       responsive: false,
       displaylogo: false,
       modeBarButtonsToRemove: ['lasso2d', 'select2d', 'toImage'],
-    });
+    } as Partial<Plotly.Config>;
+
+    // O Plotly guarda a faixa inicial dos eixos só no primeiro desenho e o `react` não a atualiza. Se o eixo
+    // mudar (ex.: Frame -> ns), "Reset axes" restauraria a faixa antiga com o passo de ticks novo (milhares de
+    // ticks = aba travada). Quando a definição dos eixos muda, recriamos o gráfico do zero.
+    const sig = axesSignature(spec.layout);
+    if (axesSigRef.current !== null && axesSigRef.current !== sig) {
+      Plotly.purge(el);
+      Plotly.newPlot(el, spec.data as Plotly.Data[], spec.layout as Partial<Plotly.Layout>, config);
+    } else {
+      Plotly.react(el, spec.data as Plotly.Data[], spec.layout as Partial<Plotly.Layout>, config);
+    }
+    axesSigRef.current = sig;
   }, [spec, hasData]);
 
   useEffect(() => {

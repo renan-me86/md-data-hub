@@ -8,8 +8,10 @@ import type {
   PaletteName,
   PlotQueryResponse,
   SeriesConfig,
+  TimeAxisConfig,
 } from '../../types';
 import { PALETTES } from './palettes';
+import { TimeAxisCard } from './TimeAxisCard';
 
 const NumericFactorInput: React.FC<{
   value: number;
@@ -57,6 +59,8 @@ interface Props {
   series: SeriesConfig[];
   groups: GroupConfig[];
   palette: PaletteName;
+  timeAxis: TimeAxisConfig;
+  onChangeTimeAxis: (next: TimeAxisConfig) => void;
   layoutMode: 'overlay' | 'subplots';
   panelCount: number;
   queryData: PlotQueryResponse | null;
@@ -73,6 +77,8 @@ export const SeriesTab: React.FC<Props> = ({
   series,
   groups,
   palette,
+  timeAxis,
+  onChangeTimeAxis,
   layoutMode,
   panelCount,
   queryData,
@@ -106,10 +112,12 @@ export const SeriesTab: React.FC<Props> = ({
         )}
       </div>
 
+      <TimeAxisCard value={timeAxis} onChange={onChangeTimeAxis} />
+
       {/* Scientific palette quick apply */}
       <div className="bg-slate-50 border border-[#DCE3EB] rounded-md p-2.5 space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[#334155]">Paleta científica</span>
+          <span className="text-xs font-medium text-[#334155]">Paleta de cores</span>
           <select
             value={palette}
             onChange={(e) => onApplyPalette(e.target.value as PaletteName)}
@@ -446,7 +454,7 @@ export const SeriesTab: React.FC<Props> = ({
                     </div>
                   ) : (
                     <div>
-                      <label className="text-[10px] text-[#64748B]">Grupo réplicas</label>
+                      <label className="text-[10px] text-[#64748B]">Grupo (média ± DP das réplicas)</label>
                       <input
                         type="text"
                         value={s.groupId}
@@ -474,7 +482,7 @@ export const SeriesTab: React.FC<Props> = ({
                 {/* Line style, width, opacity */}
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <label className="text-[10px] text-[#64748B]">Traço</label>
+                    <label className="text-[10px] text-[#64748B]">Estilo da linha</label>
                     <select
                       value={s.lineDash}
                       onChange={(e) => onUpdateSeries(s.id, { lineDash: e.target.value as LineDash })}
@@ -487,7 +495,7 @@ export const SeriesTab: React.FC<Props> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-[#64748B]">Espessura</label>
+                    <label className="text-[10px] text-[#64748B]">Espessura da linha</label>
                     <input
                       type="number"
                       min={0.5}
@@ -560,19 +568,19 @@ export const SeriesTab: React.FC<Props> = ({
                 {/* Unit scaling & rolling mean */}
                 <details className="pt-1 border-t border-slate-100">
                   <summary className="text-[11px] text-[#0E7490] cursor-pointer select-none">
-                    Unidades (fator X/Y) e suavização
+                    Escala manual (X/Y) e média móvel
                   </summary>
                   <div className="mt-2 space-y-2">
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
-                        <label className="text-[10px] text-[#64748B]">Fator X (ex.: 0.002 ns)</label>
+                        <label className="text-[10px] text-[#64748B]">Fator X (o cartão Tempo sobrescreve)</label>
                         <NumericFactorInput
                           value={s.xScale}
                           onCommit={(val) => onUpdateSeries(s.id, { xScale: val })}
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] text-[#64748B]">Fator Y (ex.: 0.1 nm)</label>
+                        <label className="text-[10px] text-[#64748B]">Fator Y (ex.: 0.1 para Å → nm)</label>
                         <NumericFactorInput
                           value={s.yScale}
                           onCommit={(val) => onUpdateSeries(s.id, { yScale: val })}

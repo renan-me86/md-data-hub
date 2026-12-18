@@ -1,16 +1,16 @@
-import type { AxisOverride, PaletteName, PanelOverride, PlotStudioConfig, StyleConfig, ThemeName } from '../../types';
+import type { AxisOverride, TimeAxisConfig, TimeUnit, PaletteName, PanelOverride, PlotStudioConfig, StyleConfig, ThemeName } from '../../types';
 
 export const PALETTES: Record<PaletteName, { label: string; colors: string[] }> = {
   'md-script': {
-    label: 'Script RMSD (verde/laranja/roxo)',
+    label: 'Padrão (verde, laranja, roxo)',
     colors: ['#548235', '#FF9933', '#990099', '#0072B2', '#D55E00', '#009E73', '#CC79A7', '#000000'],
   },
   'okabe-ito': {
-    label: 'Okabe-Ito (Acessível)',
+    label: 'Okabe-Ito (daltonismo)',
     colors: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442'],
   },
   nature: {
-    label: 'Nature / Science',
+    label: 'Nature',
     colors: ['#3C5488', '#E64B35', '#00A087', '#4DBBD5', '#F39B7F', '#8491B4', '#91D1C2', '#B09C85'],
   },
   viridis: {
@@ -22,7 +22,7 @@ export const PALETTES: Record<PaletteName, { label: string; colors: string[] }> 
     colors: ['#0D0887', '#6A00A8', '#B12A90', '#E16462', '#FCA636', '#F0F921'],
   },
   tab10: {
-    label: 'Tab10 (Clássica)',
+    label: 'Tab10',
     colors: ['#1F77B4', '#FF7F0E', '#2CA02C', '#D62728', '#9467BD', '#8C564B', '#E377C2', '#7F7F7F'],
   },
 };
@@ -31,11 +31,40 @@ export const PALETTES: Record<PaletteName, { label: string; colors: string[] }> 
 export const PUBLICATION_FONT = "'Times New Roman', 'Liberation Serif', Times, serif";
 
 export const FONT_FAMILIES = [
-  { value: PUBLICATION_FONT, label: 'Times New Roman (padrão publicação)' },
+  { value: PUBLICATION_FONT, label: 'Times New Roman' },
   { value: 'Arial, Helvetica, sans-serif', label: 'Arial / Helvetica' },
   { value: 'Calibri, Segoe UI, sans-serif', label: 'Calibri / Sans' },
   { value: 'Courier New, monospace', label: 'Courier New (Mono)' },
 ];
+
+export const TIME_UNITS: { value: TimeUnit; label: string; ps: number }[] = [
+  { value: 'fs', label: 'fs', ps: 0.001 },
+  { value: 'ps', label: 'ps', ps: 1 },
+  { value: 'ns', label: 'ns', ps: 1000 },
+  { value: 'us', label: 'µs', ps: 1_000_000 },
+];
+
+export const DEFAULT_TIME_AXIS: TimeAxisConfig = {
+  dt: 1,
+  dtUnit: 'ps',
+  displayUnit: 'frame',
+  offset: 0,
+  zeroFirst: false,
+};
+
+const psOf = (u: TimeUnit) => TIME_UNITS.find((t) => t.value === u)?.ps ?? 1;
+
+/** x_exibido = frame * xScale + xOffset */
+export function timeAxisToTransform(t: TimeAxisConfig): { xScale: number; xOffset: number } {
+  const xScale = t.displayUnit === 'frame' ? 1 : (t.dt * psOf(t.dtUnit)) / psOf(t.displayUnit);
+  return { xScale, xOffset: t.offset - (t.zeroFirst ? xScale : 0) };
+}
+
+export function timeAxisLabel(t: TimeAxisConfig, english: boolean): string {
+  if (t.displayUnit === 'frame') return 'Frame';
+  const unit = TIME_UNITS.find((u) => t.displayUnit === u.value)?.label ?? t.displayUnit;
+  return `${english ? 'Time' : 'Tempo'} (${unit})`;
+}
 
 export function defaultAxis(label = ''): AxisOverride {
   return { label, min: '', max: '', scale: 'linear', dtick: '' };
@@ -75,8 +104,11 @@ export function createDefaultStyle(theme: ThemeName = 'publication'): StyleConfi
     axisTitleFontSize: isPub ? 21 : 14,
     tickFontSize: isPub ? 21 : 12,
     legendFontSize: isPub ? 21 : 12,
-    xAxis: defaultAxis(isPub ? 'Time (ns)' : 'Tempo (ns)'),
+    xAxis: defaultAxis(timeAxisLabel(DEFAULT_TIME_AXIS, isPub)),
     yAxis: defaultAxis('RMSD (Å)'),
+    autoPadX: isPub ? 5 : undefined,
+    autoPadY: isPub ? 5 : undefined,
+    autoClipY: 0,
     ticksDirection: 'outside',
     mirrorSpines: isPub,
     spineWidth: isPub ? 1.1 : 1,
@@ -122,6 +154,7 @@ export function applyThemeDefaults(current: StyleConfig, theme: ThemeName): Styl
 
 export function createInitialStudioConfig(): PlotStudioConfig {
   return {
+    timeAxis: { ...DEFAULT_TIME_AXIS },
     style: createDefaultStyle('publication'),
     series: [],
     groups: [],

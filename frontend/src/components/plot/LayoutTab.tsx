@@ -235,7 +235,7 @@ export const LayoutTab: React.FC<Props> = ({ style, panels, onChangeStyle, onCha
             type="text"
             value={style.subtitle}
             onChange={(e) => patchStyle({ subtitle: e.target.value })}
-            placeholder="ex.: 3 réplicas por temperatura (100 ns)"
+            placeholder="ex.: 3 réplicas a 273 K"
             className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-white"
           />
         </div>
@@ -314,10 +314,10 @@ export const LayoutTab: React.FC<Props> = ({ style, panels, onChangeStyle, onCha
         <div className="grid grid-cols-4 gap-1.5">
           {(
             [
-              ['marginTop', 'Topo'],
-              ['marginRight', 'Dir.'],
-              ['marginBottom', 'Base'],
-              ['marginLeft', 'Esq.'],
+              ['marginTop', 'Margem topo'],
+              ['marginRight', 'Margem dir.'],
+              ['marginBottom', 'Margem base'],
+              ['marginLeft', 'Margem esq.'],
             ] as const
           ).map(([k, lbl]) => (
             <div key={k}>
@@ -336,7 +336,7 @@ export const LayoutTab: React.FC<Props> = ({ style, panels, onChangeStyle, onCha
 
         <div className="grid grid-cols-2 gap-2 pt-1">
           <label className="flex items-center justify-between border border-[#DCE3EB] rounded px-2 py-1 bg-white">
-            <span className="text-[11px]">Fundo figura</span>
+            <span className="text-[11px]">Fundo da figura</span>
             <input
               type="color"
               value={style.paperBg}
@@ -345,7 +345,7 @@ export const LayoutTab: React.FC<Props> = ({ style, panels, onChangeStyle, onCha
             />
           </label>
           <label className="flex items-center justify-between border border-[#DCE3EB] rounded px-2 py-1 bg-white">
-            <span className="text-[11px]">Fundo plot</span>
+            <span className="text-[11px]">Fundo do gráfico</span>
             <input
               type="color"
               value={style.plotBg}

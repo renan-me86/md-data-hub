@@ -128,7 +128,7 @@ export const LegendAnnotationsTab: React.FC<Props> = ({
         </div>
 
         {referenceLines.length === 0 ? (
-          <div className="text-[11px] text-[#64748B]">Ex.: linha horizontal em 2.0 Å ou vertical em um resíduo.</div>
+          <div className="text-[11px] text-[#64748B]">Nenhuma linha de referência.</div>
         ) : (
           referenceLines.map((rl) => (
             <div key={rl.id} className="border border-[#DCE3EB] rounded p-2 space-y-1.5 bg-slate-50">
