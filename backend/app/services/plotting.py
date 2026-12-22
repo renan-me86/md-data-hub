@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Node, User
 from app.permissions import require_node_access
-from app.services.tabular import parse_tabular_file
+from app.services.table_cache import load_table
 from app.storage import get_blob_path
 
 PREVIEW_MAX_POINTS = 15_000
@@ -156,7 +156,7 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             if node.node_type != "file" or not node.storage_key:
                 raise HTTPException(status_code=400, detail=f"'{node.name}' nao e um arquivo")
             blob = get_blob_path(node.storage_key)
-            parsed_cache[cache_key] = parse_tabular_file(
+            parsed_cache[cache_key] = load_table(
                 blob,
                 saved_config_json=node.parse_config_json,
                 block_index=block_index,

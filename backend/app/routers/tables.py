@@ -21,7 +21,8 @@ from app.routers.files import (
     _validate_segment,
 )
 from app.security import get_current_user
-from app.services.tabular import compute_column_stats, parse_tabular_file
+from app.services.table_cache import load_table
+from app.services.tabular import compute_column_stats
 from app.storage import get_blob_path, save_blob_bytes
 
 router = APIRouter(prefix="/api/nodes", tags=["tables"])
@@ -66,7 +67,7 @@ def _load_parsed(
         "skip_rows": skip_rows,
         "has_header": has_header,
     }
-    return parse_tabular_file(blob, saved_config_json=node.parse_config_json, overrides=overrides, block_index=block_index)
+    return load_table(blob, saved_config_json=node.parse_config_json, overrides=overrides, block_index=block_index)
 
 
 @router.get("/{node_id}/table/stats")

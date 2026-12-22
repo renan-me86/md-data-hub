@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Node
+from app.services.table_cache import drop_cache
 
 _KEY_RE = re.compile(r"^[a-f0-9]{32}$")
 _CHUNK_SIZE = 1024 * 1024  # 1 MB
@@ -79,5 +80,6 @@ def delete_blob_if_unreferenced(db: Session, storage_key: str | None) -> None:
         try:
             path = get_blob_path(storage_key)
             path.unlink(missing_ok=True)
+            drop_cache(storage_key)
         except ValueError:
             pass
