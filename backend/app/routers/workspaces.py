@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import audit
 from app.db import get_db
 from app.models import Node, User, Workspace, WorkspaceMember
 from app.permissions import get_workspace_role, require_workspace_access
@@ -44,6 +45,10 @@ class CreateWorkspaceRequest(BaseModel):
 
 class UpdateWorkspaceRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+
+
+class TransferOwnerRequest(BaseModel):
+    user_id: int
 
 
 class ReplaceMembersRequest(BaseModel):
@@ -154,8 +159,11 @@ def rename_workspace(
     )
     if ws.kind == "private":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nao e possivel renomear a pasta Home")
+    old_name = ws.name
     ws.name = payload.name.strip()
     db.commit()
+    if user.id != ws.owner_id:
+        audit(user, "shared_renamed", workspace=ws.id, old=old_name, new=ws.name)
     db.refresh(ws)
     return _serialize_workspace(db, ws, user)
 
@@ -172,10 +180,52 @@ def replace_workspace_members(
     )
     if ws.kind == "private":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A pasta Home nao pode ser compartilhada")
+    if user.id != ws.owner_id:
+        # Admin gerindo diretório alheio não pode dar (nem aumentar) o próprio acesso
+        current = get_workspace_role(db, user, ws)
+        for item in payload.members:
+            if item.user_id == user.id and (current is None or (item.role == "editor" and current != "editor")):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Administradores nao podem se incluir em diretorios de outras pessoas",
+                )
     _apply_members(db, ws, ws.owner_id, payload.members)
     db.commit()
+    if user.id != ws.owner_id:
+        audit(user, "shared_members_changed", workspace=ws.id, members=[[m.user_id, m.role] for m in payload.members])
     db.refresh(ws)
     return _serialize_workspace(db, ws, user)
+
+
+@router.post("/{workspace_id}/owner")
+def transfer_ownership(
+    workspace_id: int,
+    payload: TransferOwnerRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ws, _ = require_workspace_access(
+        db, user, workspace_id, min_role="owner", allow_admin_manage_shared=True
+    )
+    if ws.kind == "private":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A pasta Home nao muda de dono")
+    old_owner_id = ws.owner_id
+    if user.id != old_owner_id and payload.user_id == user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administradores nao podem passar a posse para si mesmos",
+        )
+    target = db.get(User, payload.user_id)
+    if target is None or not target.is_active or target.id == old_owner_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Novo dono invalido")
+    db.query(WorkspaceMember).filter(
+        WorkspaceMember.workspace_id == ws.id, WorkspaceMember.user_id.in_([target.id, old_owner_id])
+    ).delete()
+    db.add(WorkspaceMember(workspace_id=ws.id, user_id=old_owner_id, role="editor"))
+    ws.owner_id = target.id
+    db.commit()
+    audit(user, "shared_owner_transferred", workspace=ws.id, name=ws.name, new_owner=f"@{target.username}")
+    return {"ok": True}
 
 
 @router.delete("/{workspace_id}")
@@ -197,6 +247,8 @@ def delete_workspace(
         ).all()
         if key
     ]
+    if user.id != ws.owner_id:
+        audit(user, "shared_deleted", workspace=ws.id, name=ws.name)
     db.delete(ws)
     db.commit()
     for key in set(blob_keys):

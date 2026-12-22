@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import pytest
+from sqlalchemy import update
 from fastapi.testclient import TestClient
 
 
@@ -14,7 +15,8 @@ def app_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ADMIN_DISPLAY_NAME", "Admin Lab")
 
     from app.config import get_settings
-    from app.db import reset_db_engine
+    from app.db import get_session_factory, reset_db_engine
+    from app.models import User
     from app.main import create_app
 
     get_settings.cache_clear()
@@ -22,6 +24,10 @@ def app_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     app = create_app()
     with TestClient(app) as client:
+        # a senha de teste é a padrão, que numa instalação real exige troca no primeiro acesso
+        with get_session_factory()() as db:
+            db.execute(update(User).values(must_change_password=False))
+            db.commit()
         yield client
 
     get_settings.cache_clear()

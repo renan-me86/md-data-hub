@@ -7,6 +7,7 @@ import type {
   PlotProjectSummary,
   PlotQueryResponse,
   PlotStudioConfig,
+  OwnedWorkspace,
   StyleConfig,
   TableRowsResponse,
   TableStatsResponse,
@@ -74,6 +75,13 @@ export const api = {
   ) => request<UserAdminItem>(`/api/users/${userId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteUser: (userId: number) => request<{ ok: boolean }>(`/api/users/${userId}`, { method: 'DELETE' }),
 
+  ownedWorkspaces: (userId: number) => request<OwnedWorkspace[]>(`/api/users/${userId}/owned-workspaces`),
+  transferWorkspace: (workspaceId: number, userId: number) =>
+    request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/owner`, {
+      method: 'POST',
+      body: JSON.stringify({ user_id: userId }),
+    }),
+
   // Workspaces
   listWorkspaces: () => request<WorkspaceItem[]>('/api/workspaces'),
   createWorkspace: (name: string, members: { user_id: number; role: 'viewer' | 'editor' }[]) =>
@@ -102,9 +110,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, parent_id }),
     }),
-  uploadFiles: (workspaceId: number, files: File[], parent_id: number | null, relativePaths?: string[]) => {
+  uploadFiles: (workspaceId: number, files: File[], parent_id: number | null, relativePaths?: string[], replace = false) => {
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f, f.name));
+    if (replace) fd.append('on_conflict', 'replace');
     if (parent_id !== null) fd.append('parent_id', String(parent_id));
     if (relativePaths && relativePaths.length === files.length) {
       fd.append('relative_paths', JSON.stringify(relativePaths));

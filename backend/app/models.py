@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
@@ -20,6 +21,7 @@ def utcnow() -> datetime:
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
@@ -29,6 +31,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    # Vai dentro do token; trocar este valor encerra todas as sessões do usuário
+    session_key: Mapped[str] = mapped_column(String(32), nullable=False, default=lambda: secrets.token_hex(16))
 
     owned_workspaces: Mapped[list["Workspace"]] = relationship(
         "Workspace", back_populates="owner", cascade="all, delete-orphan"
@@ -40,6 +45,7 @@ class User(Base):
 
 class Workspace(Base):
     __tablename__ = "workspaces"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -80,6 +86,7 @@ class Node(Base):
     __table_args__ = (
         UniqueConstraint("workspace_id", "parent_id", "name", name="uq_node_sibling_name"),
         Index("ix_nodes_workspace_parent", "workspace_id", "parent_id"),
+        {"sqlite_autoincrement": True},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -106,6 +113,7 @@ class Node(Base):
 
 class PlotProject(Base):
     __tablename__ = "plot_projects"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[int] = mapped_column(
@@ -125,6 +133,7 @@ class PlotProject(Base):
 
 class PlotPreset(Base):
     __tablename__ = "plot_presets"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -135,3 +144,12 @@ class PlotPreset(Base):
     config_json: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class RevokedToken(Base):
+    """Sessões encerradas por logout, guardadas até a data em que expirariam."""
+
+    __tablename__ = "revoked_tokens"
+
+    jti: Mapped[str] = mapped_column(String(32), primary_key=True)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -9,10 +9,10 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.config import get_settings  # noqa: E402
+from app.config import DEFAULT_PASSWORDS, get_settings  # noqa: E402
 from app.db import get_session_factory, init_db  # noqa: E402
 from app.models import User  # noqa: E402
-from app.security import ensure_user_home, hash_password  # noqa: E402
+from app.security import ensure_user_home, hash_password, rotate_session_key  # noqa: E402
 
 
 def main() -> None:
@@ -32,7 +32,7 @@ def main() -> None:
                 password_hash=hash_password(settings.admin_password),
                 role="admin",
                 is_active=True,
-                must_change_password=False,
+                must_change_password=settings.admin_password in DEFAULT_PASSWORDS,
             )
             db.add(admin)
             db.commit()
@@ -54,6 +54,8 @@ def main() -> None:
         admin.display_name = target_display
         admin.password_hash = hash_password(settings.admin_password)
         admin.is_active = True
+        admin.must_change_password = settings.admin_password in DEFAULT_PASSWORDS
+        rotate_session_key(admin)
         db.commit()
         ensure_user_home(db, admin)
         print(f"Admin atualizado com sucesso: @{old_username} -> @{admin.username} (arquivos e Home preservados).")

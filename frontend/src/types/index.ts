@@ -362,3 +362,9 @@ export interface PlotPresetItem {
   created_at: string;
   updated_at: string;
 }
+
+export interface OwnedWorkspace {
+  id: number;
+  name: string;
+  members: { user_id: number; display_name: string; role: string }[];
+}

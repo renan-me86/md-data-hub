@@ -61,6 +61,21 @@ export const ShareWorkspaceModal: React.FC<Props> = ({ workspace, onClose, onSav
     }
   };
 
+  const makeOwner = async (userId: number) => {
+    if (!workspace) return;
+    const who = directory.find((u) => u.id === userId)?.display_name ?? `usuário #${userId}`;
+    if (!confirm(`Passar a posse de "${workspace.name}" para ${who}? O dono atual passa a ser editor.`)) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await api.transferWorkspace(workspace.id, userId);
+      onSaved(workspace);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao transferir a posse');
+      setSaving(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!workspace || !confirm(`Excluir o diretorio "${workspace.name}" e todos os seus arquivos?`)) return;
     setSaving(true);
@@ -164,6 +179,16 @@ export const ShareWorkspaceModal: React.FC<Props> = ({ workspace, onClose, onSav
                         <option value="editor">Editor (ler + enviar)</option>
                         <option value="viewer">Leitor (somente ler)</option>
                       </select>
+                      {user?.id === ownerId && workspace?.members.some((x) => x.user_id === m.user_id) && (
+                        <button
+                          type="button"
+                          onClick={() => makeOwner(m.user_id)}
+                          disabled={saving}
+                          className="text-[11px] text-[#0E7490] underline cursor-pointer"
+                        >
+                          Tornar dono
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setMembers((prev) => prev.filter((x) => x.user_id !== m.user_id))}

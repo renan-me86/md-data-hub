@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
+import { ForcedPasswordPage } from './pages/ForcedPasswordPage';
 import { FilesPage } from './pages/FilesPage';
 import { TablePage } from './pages/TablePage';
 import { PlotStudioPage } from './pages/PlotStudioPage';
@@ -22,6 +23,10 @@ const AppRoutes: React.FC = () => {
 
   if (!user) {
     return <LoginPage />;
+  }
+
+  if (user.must_change_password) {
+    return <ForcedPasswordPage />;
   }
 
   return (

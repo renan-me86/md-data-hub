@@ -3,6 +3,7 @@ import io
 import json
 import mimetypes
 import zipfile
+from typing import Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -102,6 +103,18 @@ def _find_sibling(db: Session, workspace_id: int, parent_id: int | None, name: s
     if exclude_id is not None:
         stmt = stmt.where(Node.id != exclude_id)
     return db.scalar(stmt)
+
+
+def _free_name(db: Session, workspace_id: int, parent_id: int | None, filename: str) -> str:
+    """rmsd.dat -> rmsd (2).dat, para um envio nunca apagar dado bruto sem pedido explícito."""
+    stem, dot, ext = filename.rpartition(".")
+    if not stem:
+        stem, dot, ext = filename, "", ""
+    candidate, n = filename, 1
+    while _find_sibling(db, workspace_id, parent_id, candidate) is not None:
+        n += 1
+        candidate = f"{stem} ({n}){dot}{ext}"
+    return candidate
 
 
 def _validate_parent_folder(db: Session, workspace_id: int, parent_id: int | None) -> Node | None:
@@ -263,6 +276,7 @@ def upload_files(
     files: list[UploadFile] = File(...),
     parent_id: int | None = Form(default=None),
     relative_paths: str | None = Form(default=None),
+    on_conflict: Literal["rename", "replace"] = Form(default="rename"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -314,6 +328,9 @@ def upload_files(
         mime_type = up.content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
 
         existing_file = _find_sibling(db, workspace_id, curr_parent, filename)
+        if existing_file is not None and existing_file.node_type == "file" and on_conflict == "rename":
+            filename = _free_name(db, workspace_id, curr_parent, filename)
+            existing_file = None
         if existing_file is not None:
             if existing_file.node_type != "file":
                 delete_blob_if_unreferenced(db, storage_key)

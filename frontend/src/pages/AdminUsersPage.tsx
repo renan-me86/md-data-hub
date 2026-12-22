@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Shield, Trash2, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import type { UserAdminItem } from '../types';
+import type { OwnedWorkspace, UserAdminItem, UserDirectoryItem } from '../types';
+import { TransferPanel } from '../components/TransferPanel';
 import { useAuth } from '../context/AuthContext';
 
 export const AdminUsersPage: React.FC = () => {
@@ -13,6 +14,27 @@ export const AdminUsersPage: React.FC = () => {
   const [role, setRole] = useState<'user' | 'admin'>('user');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [blocked, setBlocked] = useState<{ user: UserAdminItem; workspaces: OwnedWorkspace[] } | null>(null);
+  const [directory, setDirectory] = useState<UserDirectoryItem[]>([]);
+
+  const showOwned = async (u: UserAdminItem) => {
+    const [workspaces, dir] = await Promise.all([api.ownedWorkspaces(u.id), api.userDirectory()]);
+    setDirectory(dir);
+    setBlocked(workspaces.length ? { user: u, workspaces } : null);
+  };
+
+  const transfer = async (workspaceId: number, userId: number) => {
+    if (!blocked) return;
+    setError(null);
+    try {
+      await api.transferWorkspace(workspaceId, userId);
+      await showOwned(blocked.user);
+      setNotice('Posse transferida.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao transferir a posse');
+    }
+  };
 
   const load = async () => {
     try {
@@ -59,7 +81,7 @@ export const AdminUsersPage: React.FC = () => {
     setError(null);
     try {
       await api.updateUser(u.id, { password: newPw });
-      setNotice(`Senha de @${u.username} redefinida.`);
+      setNotice(`Senha de @${u.username} redefinida; será trocada no próximo acesso.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao redefinir senha');
     }
@@ -70,8 +92,10 @@ export const AdminUsersPage: React.FC = () => {
     setError(null);
     try {
       await api.deleteUser(u.id);
+      setBlocked(null);
       await load();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) await showOwned(u);
       setError(err instanceof ApiError ? err.message : 'Erro ao excluir usuario');
     }
   };
@@ -154,6 +178,16 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         )}
 
+        {blocked && (
+          <TransferPanel
+            username={blocked.user.username}
+            workspaces={blocked.workspaces}
+            candidates={directory.filter((u) => u.id !== blocked.user.id && u.id !== currentUser?.id)}
+            onTransfer={transfer}
+            onClose={() => setBlocked(null)}
+          />
+        )}
+
         <div className="bg-white border border-[#DCE3EB] rounded-lg overflow-hidden">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 border-b border-[#DCE3EB] text-xs text-[#475569]">
@@ -189,14 +223,14 @@ export const AdminUsersPage: React.FC = () => {
                       )}
                     </td>
                     <td className="py-2.5 px-4 text-right space-x-1.5">
-                      <button
+                      {!isSelf && <button
                         onClick={() => resetPassword(u)}
                         className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-[#DCE3EB] rounded hover:bg-slate-100 cursor-pointer"
                         title="Redefinir senha"
                       >
                         <KeyRound className="w-3.5 h-3.5" />
                         <span>Senha</span>
-                      </button>
+                      </button>}
                       {!isSelf && (
                         <>
                           <button

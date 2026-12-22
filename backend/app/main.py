@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from app.config import get_settings
+from app.config import DEFAULT_PASSWORDS, get_settings
 from app.db import get_session_factory, init_db
 from app.models import User
 from app.routers import auth, files, plots, tables, users, workspaces
@@ -25,7 +25,7 @@ def seed_default_admin() -> None:
                 password_hash=hash_password(settings.admin_password),
                 role="admin",
                 is_active=True,
-                must_change_password=False,
+                must_change_password=settings.admin_password in DEFAULT_PASSWORDS,
             )
             db.add(admin)
             db.commit()
@@ -42,6 +42,7 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="MD Data Hub", version="1.0.0", lifespan=lifespan)
+    app.state.login_failures = {}
 
     app.add_middleware(
         CORSMiddleware,

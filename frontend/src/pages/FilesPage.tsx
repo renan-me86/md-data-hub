@@ -45,6 +45,8 @@ export const FilesPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [replaceSameName, setReplaceSameName] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareModal, setShareModal] = useState<{ open: boolean; ws: WorkspaceItem | null }>({
@@ -147,8 +149,17 @@ export const FilesPage: React.FC = () => {
     if (!activeWsId || fileList.length === 0) return;
     setUploading(true);
     setError(null);
+    setUploadNotice(null);
     try {
-      await api.uploadFiles(activeWsId, fileList, parentId, relativePaths);
+      const sent = await api.uploadFiles(activeWsId, fileList, parentId, relativePaths, replaceSameName);
+      const renamed = sent.filter((n, i) => n.name !== fileList[i]?.name).map((n) => n.path);
+      if (renamed.length > 0) {
+        setUploadNotice(
+          `${renamed.length} arquivo(s) já existiam e foram salvos com outro nome: ${renamed.slice(0, 5).join(', ')}` +
+            (renamed.length > 5 ? '…' : '')
+        );
+      }
+      setReplaceSameName(false); // substituir é uma escolha por envio
       await loadNodes();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao enviar arquivos');
@@ -439,6 +450,13 @@ export const FilesPage: React.FC = () => {
                   className="hidden"
                   onChange={handleFolderInput}
                 />
+                <label
+                  className="flex items-center gap-1 text-xs text-[#475569]"
+                  title="Desmarcado: arquivo repetido é salvo como nome (2). Marcado: o conteúdo antigo é apagado."
+                >
+                  <input type="checkbox" checked={replaceSameName} onChange={(e) => setReplaceSameName(e.target.checked)} />
+                  Substituir repetidos
+                </label>
                 <button
                   onClick={handleCreateFolder}
                   className="px-2.5 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded-md hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
@@ -467,6 +485,15 @@ export const FilesPage: React.FC = () => {
             )}
           </div>
         </header>
+
+        {uploadNotice && (
+          <div className="px-5 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex justify-between gap-3">
+            <span>{uploadNotice}</span>
+            <button onClick={() => setUploadNotice(null)} className="underline cursor-pointer">
+              Fechar
+            </button>
+          </div>
+        )}
 
         {/* Selection action bar */}
         {selectedIds.size > 0 && (
