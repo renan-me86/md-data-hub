@@ -28,6 +28,9 @@ router = APIRouter(prefix="/api/nodes", tags=["tables"])
 
 MAX_EDIT_ROWS = 50_000
 
+Delimiter = Literal["auto", "whitespace", "comma", "semicolon", "tab"]
+HeaderMode = Literal["auto", "true", "false"]
+
 
 class UpdateTableConfigRequest(BaseModel):
     delimiter: Literal["auto", "whitespace", "comma", "semicolon", "tab"] | None = None
@@ -70,9 +73,9 @@ def _load_parsed(
 def get_table_stats(
     node_id: int,
     block_index: int = Query(default=0, ge=0),
-    delimiter: str | None = Query(default=None),
+    delimiter: Delimiter | None = Query(default=None),
     skip_rows: int | None = Query(default=None, ge=0),
-    has_header: str | None = Query(default=None),
+    has_header: HeaderMode | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -102,9 +105,9 @@ def get_table_rows(
     sort_dir: Literal["asc", "desc"] = Query(default="asc"),
     filter_col: str | None = Query(default=None),
     filter_val: str | None = Query(default=None),
-    delimiter: str | None = Query(default=None),
+    delimiter: Delimiter | None = Query(default=None),
     skip_rows: int | None = Query(default=None, ge=0),
-    has_header: str | None = Query(default=None),
+    has_header: HeaderMode | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

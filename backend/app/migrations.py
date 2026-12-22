@@ -62,7 +62,8 @@ def migrate(db_path: Path, metadata: MetaData) -> bool:
                 con.execute(f"DROP TABLE {name}")
                 con.execute(f"ALTER TABLE {tmp} RENAME TO {name}")
                 for index in table.indexes:
-                    con.execute(str(CreateIndex(index).compile(dialect=dialect)))
+                    if index.name != "uq_node_root_name":  # criado depois de resolver duplicados
+                        con.execute(str(CreateIndex(index).compile(dialect=dialect)))
             if set(con.execute("PRAGMA foreign_key_check").fetchall()) - broken_before:
                 raise RuntimeError("A migração quebraria referências do banco")
             con.execute("COMMIT")
@@ -84,5 +85,36 @@ def reserve_referenced_node_ids(db_path: Path) -> None:
         with con:
             if not con.execute("UPDATE sqlite_sequence SET seq=max(seq, ?) WHERE name='nodes'", (highest,)).rowcount:
                 con.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('nodes', ?)", (highest,))
+    finally:
+        con.close()
+
+
+def ensure_root_name_index(db_path: Path) -> None:
+    """Bancos antigos podem ter nomes repetidos na raiz: renomeia os excedentes e cria o índice único."""
+    con = sqlite3.connect(db_path)
+    try:
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name='uq_node_root_name'").fetchone():
+            return
+        with con:
+            rows = con.execute(
+                "SELECT id, workspace_id, name FROM nodes WHERE parent_id IS NULL ORDER BY id"
+            ).fetchall()
+            taken = {(ws, name) for _, ws, name in rows}
+            seen: set[tuple[int, str]] = set()
+            for node_id, ws, name in rows:
+                if (ws, name) not in seen:
+                    seen.add((ws, name))
+                    continue
+                stem, dot, ext = name.rpartition(".")
+                if not stem:
+                    stem, dot, ext = name, "", ""
+                n = 2
+                while (ws, f"{stem} ({n}){dot}{ext}") in taken:
+                    n += 1
+                new_name = f"{stem} ({n}){dot}{ext}"
+                taken.add((ws, new_name))
+                seen.add((ws, new_name))
+                con.execute("UPDATE nodes SET name=? WHERE id=?", (new_name, node_id))
+            con.execute("CREATE UNIQUE INDEX uq_node_root_name ON nodes (workspace_id, name) WHERE parent_id IS NULL")
     finally:
         con.close()

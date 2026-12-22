@@ -9,6 +9,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Index,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -86,6 +87,8 @@ class Node(Base):
     __table_args__ = (
         UniqueConstraint("workspace_id", "parent_id", "name", name="uq_node_sibling_name"),
         Index("ix_nodes_workspace_parent", "workspace_id", "parent_id"),
+        # o UniqueConstraint acima não vale na raiz, onde parent_id é NULL
+        Index("uq_node_root_name", "workspace_id", "name", unique=True, sqlite_where=text("parent_id IS NULL")),
         {"sqlite_autoincrement": True},
     )
 

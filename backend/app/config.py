@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     admin_password: str = "admin123"
     admin_display_name: str = "Administrador"
     max_upload_mb: int = 500
+    max_request_mb: int = 4096  # envio inteiro (pasta com muitos arquivos)
 
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),

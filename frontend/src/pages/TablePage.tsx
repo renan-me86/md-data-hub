@@ -125,7 +125,16 @@ export const TablePage: React.FC = () => {
     }
   }, [nid, blockIndex, filterCol]);
 
+  // Espera a digitação do filtro parar: cada consulta relê o arquivo inteiro
+  const [filterQuery, setFilterQuery] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setFilterQuery(filterVal.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [filterVal]);
+
+  const rowsRequest = useRef(0);
   const loadRows = useCallback(async () => {
+    const request = ++rowsRequest.current; // resposta atrasada de um filtro anterior é descartada
     setLoading(true);
     try {
       const r = await api.getTableRows(nid, {
@@ -134,17 +143,19 @@ export const TablePage: React.FC = () => {
         block_index: blockIndex,
         sort_col: sortCol || undefined,
         sort_dir: sortDir,
-        filter_col: filterVal.trim() ? filterCol : undefined,
-        filter_val: filterVal.trim() || undefined,
+        filter_col: filterQuery ? filterCol : undefined,
+        filter_val: filterQuery || undefined,
       });
+      if (request !== rowsRequest.current) return;
       setRows(r.rows);
       setFilteredTotal(r.total_rows);
     } catch (err) {
+      if (request !== rowsRequest.current) return;
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar linhas');
     } finally {
-      setLoading(false);
+      if (request === rowsRequest.current) setLoading(false);
     }
-  }, [nid, page, pageSize, blockIndex, sortCol, sortDir, filterCol, filterVal]);
+  }, [nid, page, pageSize, blockIndex, sortCol, sortDir, filterCol, filterQuery]);
 
   useEffect(() => {
     loadStats();

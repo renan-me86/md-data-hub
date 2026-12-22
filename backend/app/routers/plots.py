@@ -69,9 +69,15 @@ class UpdatePresetRequest(BaseModel):
     config: dict[str, Any] | None = None
 
 
+def _series_items(config: Any) -> list[dict[str, Any]]:
+    """A config é JSON livre vindo do cliente: ignora o que não tiver o formato esperado."""
+    series = config.get("series") if isinstance(config, dict) else None
+    return [s for s in series if isinstance(s, dict)] if isinstance(series, list) else []
+
+
 def _extract_referenced_node_ids(config: dict[str, Any]) -> list[int]:
     ids: list[int] = []
-    for item in config.get("series") or []:
+    for item in _series_items(config):
         raw_id = item.get("nodeId") or item.get("node_id")
         if isinstance(raw_id, int):
             ids.append(raw_id)
@@ -104,7 +110,7 @@ def _serialize_project(db: Session, user: User, proj: PlotProject, include_confi
         "my_role": role or "viewer",
         "name": proj.name,
         "description": proj.description,
-        "series_count": len(cfg.get("series") or []),
+        "series_count": len(_series_items(cfg)),
         "created_by_name": creator.display_name if creator else "",
         "created_at": proj.created_at,
         "updated_at": proj.updated_at,

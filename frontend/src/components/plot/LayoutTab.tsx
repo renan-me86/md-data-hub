@@ -294,8 +294,11 @@ export const LayoutTab: React.FC<Props> = ({ style, panels, onChangeStyle, onCha
             <input
               type="number"
               step={style.widthUnit === 'cm' ? 0.5 : 20}
-              value={style.width}
-              onChange={(e) => patchStyle({ width: Number(e.target.value) || 600 })}
+              key={`width-${style.width}-${style.widthUnit}`}
+              defaultValue={style.width}
+              // aplica ao sair do campo ou no Enter: redesenhar a cada tecla travava e impedia digitar
+              onBlur={(e) => Number(e.target.value) > 0 && patchStyle({ width: Number(e.target.value) })}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               className="w-full px-2 py-1 border border-[#CBD5E1] rounded bg-white mono-data"
             />
           </div>
@@ -304,8 +307,11 @@ export const LayoutTab: React.FC<Props> = ({ style, panels, onChangeStyle, onCha
             <input
               type="number"
               step={style.widthUnit === 'cm' ? 0.5 : 20}
-              value={style.height}
-              onChange={(e) => patchStyle({ height: Number(e.target.value) || 400 })}
+              key={`height-${style.height}-${style.widthUnit}`}
+              defaultValue={style.height}
+              // aplica ao sair do campo ou no Enter: redesenhar a cada tecla travava e impedia digitar
+              onBlur={(e) => Number(e.target.value) > 0 && patchStyle({ height: Number(e.target.value) })}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               className="w-full px-2 py-1 border border-[#CBD5E1] rounded bg-white mono-data"
             />
           </div>

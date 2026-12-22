@@ -2,9 +2,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.config import DEFAULT_PASSWORDS, get_settings
 from app.db import get_session_factory, init_db
@@ -42,6 +43,11 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="MD Data Hub", version="1.0.0", lifespan=lifespan)
+
+    @app.exception_handler(IntegrityError)
+    def conflict(_request, _exc):
+        # duas criações simultâneas com o mesmo nome
+        return JSONResponse(status_code=409, content={"detail": "Conflito: o item ja existe"})
 
     app.add_middleware(
         CORSMiddleware,

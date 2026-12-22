@@ -63,11 +63,12 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db() -> None:
     from app import models  # noqa: F401
-    from app.migrations import migrate, reserve_referenced_node_ids
+    from app.migrations import ensure_root_name_index, migrate, reserve_referenced_node_ids
 
     db_path = get_settings().db_path
     migrated = migrate(db_path, Base.metadata)
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
+    ensure_root_name_index(db_path)
     if migrated:
         reserve_referenced_node_ids(db_path)

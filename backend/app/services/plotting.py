@@ -10,6 +10,8 @@ from app.services.tabular import parse_tabular_file
 from app.storage import get_blob_path
 
 PREVIEW_MAX_POINTS = 15_000
+PREVIEW_MAX_TOTAL_VERTICES = 60_000
+PREVIEW_MIN_POINTS_PER_TRACE = 2_000
 EXPORT_MAX_TOTAL_VERTICES = 50_000
 
 
@@ -151,7 +153,9 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
 
         cache_key = (nid, block_index)
         if cache_key not in parsed_cache:
-            blob = get_blob_path(node.storage_key)  # type: ignore[arg-type]
+            if node.node_type != "file" or not node.storage_key:
+                raise HTTPException(status_code=400, detail=f"'{node.name}' nao e um arquivo")
+            blob = get_blob_path(node.storage_key)
             parsed_cache[cache_key] = parse_tabular_file(
                 blob,
                 saved_config_json=node.parse_config_json,
@@ -308,7 +312,8 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
         else:
             budget_per_trace = max(500, EXPORT_MAX_TOTAL_VERTICES // total_traces)
     else:
-        budget_per_trace = PREVIEW_MAX_POINTS
+        # muitas réplicas juntas deixam a prévia lenta: o total é repartido entre as curvas
+        budget_per_trace = min(PREVIEW_MAX_POINTS, max(PREVIEW_MIN_POINTS_PER_TRACE, PREVIEW_MAX_TOTAL_VERTICES // total_traces))
 
     out_series: dict[str, Any] = {}
     any_downsampled = False

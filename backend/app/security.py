@@ -14,6 +14,8 @@ SESSION_COOKIE_NAME = "mdhub_session"
 
 
 def hash_password(password: str) -> str:
+    if len(password.encode("utf-8")) > 72:  # limite do bcrypt; acima disso ele falha
+        raise HTTPException(status_code=400, detail="Senha longa demais (maximo de 72 bytes)")
     salt = bcrypt.gensalt()
     return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
 

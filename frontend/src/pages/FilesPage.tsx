@@ -72,8 +72,10 @@ export const FilesPage: React.FC = () => {
     });
   }, []);
 
+  const listRequest = useRef(0);
   const loadNodes = useCallback(async () => {
     if (!activeWsId) return;
+    const request = ++listRequest.current; // resposta antiga não pode substituir a pasta atual
     setLoading(true);
     setError(null);
     try {
@@ -81,13 +83,15 @@ export const FilesPage: React.FC = () => {
         parent_id: search.trim() ? undefined : parentId,
         q: search.trim() || undefined,
       });
+      if (request !== listRequest.current) return;
       setItems(res.items);
       setBreadcrumbs(res.breadcrumbs);
       setSelectedIds(new Set());
     } catch (err) {
+      if (request !== listRequest.current) return;
       setError(err instanceof ApiError ? err.message : 'Erro ao listar arquivos');
     } finally {
-      setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
   }, [activeWsId, parentId, search]);
 

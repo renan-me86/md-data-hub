@@ -197,7 +197,7 @@ def test_old_database_is_backed_up_and_migrated_keeping_data(tmp_path, monkeypat
         home = login_as(client, "admin", "senha-boa").json()["home_workspace_id"]
         assert home == 1
         assert _upload(client, home, "a.dat", b"1 2\n").json()[0]["id"] > 40
-        assert client.get("/api/plot-projects/1").status_code != 500
+        assert client.get("/api/plots/projects/1").json()["missing_node_ids"] == [40]
     assert len(list(data.glob("app.db.bak-*"))) == 1
     con = sqlite3.connect(data / "app.db")
     assert "AUTOINCREMENT" in con.execute("SELECT sql FROM sqlite_master WHERE name='users'").fetchone()[0]

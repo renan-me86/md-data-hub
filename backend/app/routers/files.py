@@ -1,15 +1,19 @@
 from datetime import datetime
-import io
 import json
 import mimetypes
+import os
+import tempfile
 import zipfile
-from typing import Literal
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
+from starlette.datastructures import UploadFile
 
+from app.config import get_settings
 from app.db import get_db
 from app.models import Node, User
 from app.permissions import require_node_access, require_workspace_access
@@ -270,17 +274,57 @@ def create_folder(
     return _serialize_node(folder, path_map)
 
 
+MAX_FILES_PER_UPLOAD = 20_000
+
+
 @router.post("/api/workspaces/{workspace_id}/upload", response_model=list[NodeItem], status_code=status.HTTP_201_CREATED)
-def upload_files(
+async def upload_files(
     workspace_id: int,
-    files: list[UploadFile] = File(...),
-    parent_id: int | None = Form(default=None),
-    relative_paths: str | None = Form(default=None),
-    on_conflict: Literal["rename", "replace"] = Form(default="rename"),
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Sem parâmetros File()/Form(): login, permissão e tamanho são conferidos antes de o corpo ser lido
     require_workspace_access(db, user, workspace_id, min_role="editor")
+    settings = get_settings()
+    length = request.headers.get("content-length", "")
+    if not length.isdigit():
+        raise HTTPException(status_code=status.HTTP_411_LENGTH_REQUIRED, detail="Envio sem tamanho declarado")
+    if int(length) > settings.max_request_mb * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Envio excede o limite de {settings.max_request_mb} MB; envie em partes",
+        )
+
+    async with request.form(max_files=MAX_FILES_PER_UPLOAD, max_fields=10) as form:
+        files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
+        if not files:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nenhum arquivo enviado")
+        on_conflict = form.get("on_conflict") or "rename"
+        raw_parent = form.get("parent_id")
+        if on_conflict not in ("rename", "replace") or (raw_parent and not str(raw_parent).isdigit()):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Parametros de envio invalidos")
+        return await run_in_threadpool(
+            _store_upload,
+            db,
+            user,
+            workspace_id,
+            files,
+            int(str(raw_parent)) if raw_parent else None,
+            form.get("relative_paths"),
+            on_conflict,
+        )
+
+
+def _store_upload(
+    db: Session,
+    user: User,
+    workspace_id: int,
+    files: list[UploadFile],
+    parent_id: int | None,
+    relative_paths: str | None,
+    on_conflict: str,
+) -> list[NodeItem]:
     _validate_parent_folder(db, workspace_id, parent_id)
 
     parsed_rel_paths: list[str] | None = None
@@ -298,69 +342,77 @@ def upload_files(
     created_nodes: list[Node] = []
     old_blobs_to_check: list[str] = []
 
-    for idx, up in enumerate(files):
-        raw_rel = parsed_rel_paths[idx] if parsed_rel_paths else (up.filename or f"arquivo_{idx}")
-        segments = _parse_relative_path(raw_rel)
-        folder_segments, filename = segments[:-1], segments[-1]
+    new_keys: list[str] = []
+    try:
+        for idx, up in enumerate(files):
+            raw_rel = parsed_rel_paths[idx] if parsed_rel_paths else (up.filename or f"arquivo_{idx}")
+            segments = _parse_relative_path(raw_rel)
+            folder_segments, filename = segments[:-1], segments[-1]
 
-        curr_parent = parent_id
-        for seg in folder_segments:
-            existing_folder = _find_sibling(db, workspace_id, curr_parent, seg)
-            if existing_folder is None:
-                existing_folder = Node(
+            curr_parent = parent_id
+            for seg in folder_segments:
+                existing_folder = _find_sibling(db, workspace_id, curr_parent, seg)
+                if existing_folder is None:
+                    existing_folder = Node(
+                        workspace_id=workspace_id,
+                        parent_id=curr_parent,
+                        name=seg,
+                        node_type="folder",
+                        size_bytes=0,
+                        created_by=user.id,
+                    )
+                    db.add(existing_folder)
+                    db.flush()
+                elif existing_folder.node_type != "folder":
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Conflito: '{seg}' ja existe como arquivo",
+                    )
+                curr_parent = existing_folder.id
+
+            storage_key, size_bytes = save_blob_from_stream(up.file)
+            new_keys.append(storage_key)
+            mime_type = up.content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+
+            existing_file = _find_sibling(db, workspace_id, curr_parent, filename)
+            if existing_file is not None and existing_file.node_type == "file" and on_conflict == "rename":
+                filename = _free_name(db, workspace_id, curr_parent, filename)
+                existing_file = None
+            if existing_file is not None:
+                if existing_file.node_type != "file":
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Conflito: '{filename}' ja existe como pasta",
+                    )
+                if existing_file.storage_key:
+                    old_blobs_to_check.append(existing_file.storage_key)
+                existing_file.storage_key = storage_key
+                existing_file.size_bytes = size_bytes
+                existing_file.mime_type = mime_type
+                existing_file.parse_config_json = None
+                created_nodes.append(existing_file)
+            else:
+                node = Node(
                     workspace_id=workspace_id,
                     parent_id=curr_parent,
-                    name=seg,
-                    node_type="folder",
-                    size_bytes=0,
+                    name=filename,
+                    node_type="file",
+                    storage_key=storage_key,
+                    size_bytes=size_bytes,
+                    mime_type=mime_type,
                     created_by=user.id,
                 )
-                db.add(existing_folder)
+                db.add(node)
                 db.flush()
-            elif existing_folder.node_type != "folder":
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Conflito: '{seg}' ja existe como arquivo",
-                )
-            curr_parent = existing_folder.id
+                created_nodes.append(node)
 
-        storage_key, size_bytes = save_blob_from_stream(up.file)
-        mime_type = up.content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
-
-        existing_file = _find_sibling(db, workspace_id, curr_parent, filename)
-        if existing_file is not None and existing_file.node_type == "file" and on_conflict == "rename":
-            filename = _free_name(db, workspace_id, curr_parent, filename)
-            existing_file = None
-        if existing_file is not None:
-            if existing_file.node_type != "file":
-                delete_blob_if_unreferenced(db, storage_key)
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Conflito: '{filename}' ja existe como pasta",
-                )
-            if existing_file.storage_key:
-                old_blobs_to_check.append(existing_file.storage_key)
-            existing_file.storage_key = storage_key
-            existing_file.size_bytes = size_bytes
-            existing_file.mime_type = mime_type
-            existing_file.parse_config_json = None
-            created_nodes.append(existing_file)
-        else:
-            node = Node(
-                workspace_id=workspace_id,
-                parent_id=curr_parent,
-                name=filename,
-                node_type="file",
-                storage_key=storage_key,
-                size_bytes=size_bytes,
-                mime_type=mime_type,
-                created_by=user.id,
-            )
-            db.add(node)
-            db.flush()
-            created_nodes.append(node)
-
-    db.commit()
+        db.commit()
+    except Exception:
+        # o lote é tudo ou nada: sem isto os conteúdos já gravados ficariam órfãos no disco
+        db.rollback()
+        for key in new_keys:
+            get_blob_path(key).unlink(missing_ok=True)
+        raise
     for key in set(old_blobs_to_check):
         delete_blob_if_unreferenced(db, key)
 
@@ -398,7 +450,10 @@ def download_zip(
         node, _, _ = require_node_access(db, user, nid, min_role="viewer")
         authorized_nodes.append(node)
 
-    buffer = io.BytesIO()
+    tmp_dir = get_settings().data_path / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    handle, tmp_name = tempfile.mkstemp(dir=tmp_dir, suffix=".zip")
+    os.close(handle)
     used_arcnames: set[str] = set()
 
     def unique_arcname(candidate: str) -> str:
@@ -412,7 +467,7 @@ def download_zip(
         used_arcnames.add(final)
         return final
 
-    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(tmp_name, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for root in authorized_nodes:
             if root.node_type == "file" and root.storage_key:
                 blob = get_blob_path(root.storage_key)
@@ -430,11 +485,11 @@ def download_zip(
                         if blob.exists():
                             zf.write(blob, arcname=unique_arcname(local_paths[item.id]))
 
-    buffer.seek(0)
-    return StreamingResponse(
-        buffer,
+    return FileResponse(
+        tmp_name,
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="arquivos_mdhub.zip"'},
+        filename="arquivos_mdhub.zip",
+        background=BackgroundTask(os.unlink, tmp_name),
     )
 
 
@@ -493,6 +548,8 @@ def copy_node(
                 detail="Nao e possivel copiar uma pasta para dentro de si mesma",
             )
 
+    new_keys: list[str] = []
+
     def _clone(src: Node, dst_parent_id: int | None, preferred_name: str) -> Node:
         final_name = preferred_name
         suffix = 2
@@ -508,6 +565,7 @@ def copy_node(
         new_size = 0
         if src.node_type == "file" and src.storage_key:
             new_key, new_size = copy_blob(src.storage_key)
+            new_keys.append(new_key)
 
         cloned = Node(
             workspace_id=payload.target_workspace_id,
@@ -529,8 +587,14 @@ def copy_node(
                 _clone(child, cloned.id, child.name)
         return cloned
 
-    cloned_root = _clone(source, payload.target_parent_id, source.name)
-    db.commit()
+    try:
+        cloned_root = _clone(source, payload.target_parent_id, source.name)
+        db.commit()
+    except Exception:
+        db.rollback()
+        for key in new_keys:
+            get_blob_path(key).unlink(missing_ok=True)
+        raise
     db.refresh(cloned_root)
     path_map = _build_workspace_path_map(db, payload.target_workspace_id)
     return _serialize_node(cloned_root, path_map)
