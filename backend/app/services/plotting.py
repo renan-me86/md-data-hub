@@ -1,5 +1,6 @@
 from typing import Any
 import numpy as np
+from fastapi import HTTPException
 import polars as pl
 from sqlalchemy.orm import Session
 
@@ -208,13 +209,19 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             all_x: list[np.ndarray] = []
             all_y: list[np.ndarray] = []
             prev_end: float | None = None
+            prev_step = 0.0
 
             for idx, (sid, m) in enumerate(members):
                 mx = m["x"].copy()
                 my = m["y"].copy()
                 if idx > 0 and prev_end is not None:
                     if shift_x:
-                        offset = prev_end - float(mx[0])
+                        # Réplica que começa em t=0: esse ponto é o próprio instante final da anterior.
+                        # Que começa em 1 passo (frames do cpptraj) ou num tempo absoluto: entra um passo depois.
+                        step = float(mx[1] - mx[0]) if len(mx) > 1 else prev_step
+                        first = float(mx[0])
+                        gap = first if 0.0 <= first <= step * (1 + 1e-6) else step
+                        offset = prev_end + gap - first
                         mx = mx + offset
                     boundaries.append(
                         {
@@ -224,6 +231,8 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
                         }
                     )
                 prev_end = float(mx[-1])
+                if len(mx) > 1:
+                    prev_step = float(mx[-1] - mx[-2])
                 seg_list.append({"series_id": sid, "x": mx, "y": my})
                 all_x.append(mx)
                 all_y.append(my)
@@ -252,6 +261,7 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             grid_x = x0
             y_stack = np.vstack([m["y"] for _, m in members])
             interpolated = False
+            truncated = False
         else:
             sorted_members = []
             for _, m in members:
@@ -260,8 +270,12 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             x_min = max(float(mx[0]) for mx, _ in sorted_members)
             x_max = min(float(mx[-1]) for mx, _ in sorted_members)
             if x_min > x_max:
-                x_min = float(sorted_members[0][0][0])
-                x_max = float(sorted_members[0][0][-1])
+                # interpolar aqui inventaria valores fora da faixa medida de cada réplica
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Grupo '{gid}': as séries não se sobrepõem no eixo X, então não há média ± DP. "
+                    "Use 'Continuar curva' ou separe os grupos.",
+                )
             grid_len = min(
                 max(len(mx) for mx, _ in sorted_members),
                 PREVIEW_MAX_POINTS if mode == "preview" else EXPORT_MAX_TOTAL_VERTICES,
@@ -270,6 +284,8 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             grid_x = np.linspace(x_min, x_max, grid_len)
             y_stack = np.vstack([np.interp(grid_x, mx, my) for mx, my in sorted_members])
             interpolated = True
+            # pontos fora da interseção ficam de fora da média: o usuário precisa saber
+            truncated = any(mx[0] < x_min or mx[-1] > x_max for mx, _ in sorted_members)
 
         mean_arr = np.mean(y_stack, axis=0)
         sd_arr = np.std(y_stack, axis=0, ddof=0)
@@ -279,6 +295,7 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             "mean": mean_arr,
             "sd": sd_arr,
             "interpolated": interpolated,
+            "truncated": truncated,
             "replica_count": len(members),
         }
         total_line_points += len(grid_x)
@@ -404,6 +421,7 @@ def query_plot_data(db: Session, user: User, payload: dict[str, Any]) -> dict[st
             "boundaries": [],
             "segments": [],
             "interpolated": gdata["interpolated"],
+            "truncated": gdata.get("truncated", False),
             "replica_count": gdata["replica_count"],
             "raw_point_count": raw_count,
             "downsampled": downsampled,

@@ -155,6 +155,7 @@ export const TablePage: React.FC = () => {
 
   const enterEditMode = async () => {
     if (!stats) return;
+    setParseOpen(false); // mudar a leitura ou o bloco durante a edição gravaria colunas trocadas
     setLoading(true);
     setError(null);
     try {
@@ -340,6 +341,7 @@ export const TablePage: React.FC = () => {
                 setBlockIndex(Number(e.target.value));
                 setPage(1);
               }}
+              disabled={editMode || loading}
               className="px-2 py-1.5 text-xs border border-[#CBD5E1] rounded-md bg-white"
               title="Selecionar bloco do arquivo .xvg"
             >
@@ -366,7 +368,8 @@ export const TablePage: React.FC = () => {
 
           <button
             onClick={() => setParseOpen((v) => !v)}
-            className="px-2.5 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded-md hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+            disabled={editMode}
+            className="px-2.5 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded-md hover:bg-slate-50 flex items-center gap-1 cursor-pointer disabled:opacity-40"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Leitura</span>

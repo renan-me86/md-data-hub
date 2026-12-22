@@ -38,7 +38,14 @@ class ParsedTabularFile:
     column_labels: dict[str, str] = field(default_factory=dict)
 
 
-def _is_number(token: str) -> bool:
+# Marcadores de "não numérico" de cpptraj/GROMACS/planilhas; viram célula vazia sem transformar a coluna em texto
+NULL_TOKENS = ["nan", "-nan", "NaN", "-NaN", "NAN"]
+_DECIMAL_COMMA_RE = re.compile(r"^[-+]?\d+,\d+([eE][-+]?\d+)?$")
+
+
+def _is_number(token: str, decimal_comma: bool = False) -> bool:
+    if decimal_comma:
+        token = token.replace(",", ".")
     try:
         val = float(token)
         return not math.isnan(val)
@@ -85,14 +92,14 @@ def _split_line(line: str, delimiter: str) -> list[str]:
 
 def _sanitize_column_names(raw_names: list[str]) -> list[str]:
     result: list[str] = []
-    seen: dict[str, int] = {}
+    used: set[str] = set()
     for idx, raw in enumerate(raw_names):
-        name = raw.strip() or f"Col {idx + 1}"
-        if name in seen:
-            seen[name] += 1
-            name = f"{name}_{seen[name]}"
-        else:
-            seen[name] = 1
+        base = raw.strip() or f"Col {idx + 1}"
+        name, n = base, 1
+        while name in used:
+            n += 1
+            name = f"{base}_{n}"
+        used.add(name)
         result.append(name)
     return result
 
@@ -185,6 +192,11 @@ def parse_tabular_file(
     first_tokens = _split_line(selected_lines[0], delimiter)
     num_cols = len(first_tokens)
 
+    # CSV "brasileiro"/europeu: separador ; ou TAB com vírgula decimal
+    decimal_comma = delimiter in {"semicolon", "tab"} and any(
+        _DECIMAL_COMMA_RE.match(t) for ln in selected_lines[:200] for t in _split_line(ln, delimiter)
+    )
+
     has_header_mode = str(cfg.get("has_header", "auto")).lower()
     if has_header_mode == "true":
         has_header = True
@@ -192,7 +204,7 @@ def parse_tabular_file(
         has_header = False
     else:
         # Auto: if first row contains mostly non-numeric tokens and row 2 is numeric -> header
-        first_numeric_count = sum(1 for t in first_tokens if _is_number(t))
+        first_numeric_count = sum(1 for t in first_tokens if _is_number(t, decimal_comma))
         has_header = first_numeric_count == 0 and len(selected_lines) >= 1
 
     if has_header:
@@ -240,8 +252,11 @@ def parse_tabular_file(
                 has_header=False,
                 new_columns=col_names,
                 quote_char=None,
-                infer_schema_length=min(10000, len(normalized_lines)),
+                # None = olha o arquivo inteiro; com amostra, decimais tardios eram apagados em silêncio
+                infer_schema_length=None,
                 ignore_errors=True,
+                null_values=NULL_TOKENS,
+                decimal_comma=decimal_comma,
                 truncate_ragged_lines=True,
             )
 
@@ -257,8 +272,10 @@ def parse_tabular_file(
                     separator=sep,
                     has_header=False,
                     new_columns=col_names,
-                    infer_schema_length=min(10000, len(data_lines)),
+                    infer_schema_length=None,
                     ignore_errors=True,
+                    null_values=NULL_TOKENS,
+                    decimal_comma=decimal_comma,
                     truncate_ragged_lines=True,
                 )
             except pl.exceptions.PolarsError:

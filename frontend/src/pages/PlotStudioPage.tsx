@@ -32,6 +32,8 @@ import { LayoutTab } from '../components/plot/LayoutTab';
 import { AxesTab } from '../components/plot/AxesTab';
 import { LegendAnnotationsTab } from '../components/plot/LegendAnnotationsTab';
 import { buildPlotlySpec } from '../components/plot/buildPlotlySpec';
+import { buildQueryPayload } from '../components/plot/queryPayload';
+import { followsTimeAxis, isFrameColumn } from '../components/plot/timeFollow';
 import { exportFigurePdf, exportFigurePng, exportFigureSvg } from '../components/plot/exportPlot';
 import {
   createInitialStudioConfig,
@@ -88,6 +90,7 @@ export const PlotStudioPage: React.FC = () => {
     }).catch(() => {});
   }, []);
 
+  const newSeriesRef = useRef(new Set<string>());
   const addNodesToConfig = useCallback((nodes: NodeItem[]) => {
     setConfig((prev) => {
       const timeTransform = timeAxisToTransform(prev.timeAxis ?? DEFAULT_TIME_AXIS);
@@ -125,6 +128,7 @@ export const PlotStudioPage: React.FC = () => {
           markerSize: 5,
         };
       });
+      newSeries.forEach((s) => newSeriesRef.current.add(s.id));
       return { ...prev, series: [...prev.series, ...newSeries] };
     });
   }, []);
@@ -225,49 +229,11 @@ export const PlotStudioPage: React.FC = () => {
   }, [config.series]);
 
   // Build deterministic backend query fingerprint (excludes purely cosmetic properties -> 0 ms cosmetic updates!)
-  const dataQueryPayload = useMemo(() => {
-    const validSeries = config.series.filter((s) => !missingNodeIds.includes(s.nodeId));
-    return {
-      mode: 'preview' as const,
-      series: validSeries.map((s) => {
-        const panelCfg = config.panels[s.panelIndex];
-        const effType =
-          config.style.layoutMode === 'subplots' && !config.style.syncAxes && panelCfg?.independent
-            ? panelCfg.chartType
-            : s.chartType;
-        return {
-          series_id: s.id,
-          node_id: s.nodeId,
-          block_index: s.blockIndex,
-          x_col: s.xCol || undefined,
-          y_col: s.yCol || undefined,
-          x_scale: s.xScale,
-          x_offset: s.xOffset,
-          y_scale: s.yScale,
-          y_offset: s.yOffset,
-          rolling_window: s.rollingWindow,
-          chart_type: effType,
-          histogram_bins: s.histogramBins,
-          group_id: s.groupId.trim() || null,
-        };
-      }),
-      groups: config.groups
-        .filter((g) => g.enabled)
-        .map((g) => ({
-          group_id: g.groupId,
-          enabled: true,
-          mode: g.mode || 'mean_sd',
-          concat_shift_x: g.concatShiftX ?? true,
-        })),
-    };
-  }, [
-    config.series,
-    config.groups,
-    config.panels,
-    config.style.layoutMode,
-    config.style.syncAxes,
-    missingNodeIds,
-  ]);
+  const dataQueryPayload = useMemo(
+    () => buildQueryPayload(config, missingNodeIds),
+    // só o que transforma dados refaz a consulta
+    [config.series, config.groups, config.panels, config.style.layoutMode, config.style.syncAxes, missingNodeIds] // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const dataQueryKey = useMemo(() => JSON.stringify(dataQueryPayload), [dataQueryPayload]);
 
@@ -314,18 +280,44 @@ export const PlotStudioPage: React.FC = () => {
   // Zero-latency in-memory Plotly spec rebuild on ANY cosmetic change!
   const spec = useMemo(() => buildPlotlySpec(config, queryData), [config, queryData]);
 
+  // Séries recém-adicionadas cujo X não é frame (resíduo, tempo em ps...) saem da conversão do cartão Tempo
+  useEffect(() => {
+    const pending = newSeriesRef.current;
+    if (pending.size === 0 || !queryData) return;
+    const known = [...pending].filter((id) => queryData.series?.[id]);
+    if (known.length === 0) return;
+    known.forEach((id) => pending.delete(id));
+    setConfig((prev) => ({
+      ...prev,
+      series: prev.series.map((s) => {
+        if (!known.includes(s.id) || s.useTimeAxis !== undefined) return s;
+        return isFrameColumn(queryData.series[s.id].x_col)
+          ? { ...s, useTimeAxis: true }
+          : { ...s, useTimeAxis: false, xScale: 1, xOffset: 0 };
+      }),
+    }));
+  }, [queryData]);
+
   // Parâmetros de tempo -> x_scale/x_offset de todas as séries + rótulo do eixo X
   const handleChangeTimeAxis = (next: TimeAxisConfig) => {
     const { xScale, xOffset } = timeAxisToTransform(next);
-    setConfig((prev) => ({
-      ...prev,
-      timeAxis: next,
-      series: prev.series.map((s) => ({ ...s, xScale, xOffset })),
-      style: {
-        ...prev.style,
-        xAxis: { ...prev.style.xAxis, label: timeAxisLabel(next, prev.style.theme === 'publication') },
-      },
-    }));
+    setConfig((prev) => {
+      const time = prev.timeAxis ?? DEFAULT_TIME_AXIS;
+      const follows = prev.series.map((s) => followsTimeAxis(s, queryData?.series?.[s.id]?.x_col, time));
+      // Só muda o rótulo se alguma série realmente for convertida (ou se ainda não há séries)
+      const relabel = prev.series.length === 0 || follows.some(Boolean);
+      return {
+        ...prev,
+        timeAxis: next,
+        series: prev.series.map((s, i) => (follows[i] ? { ...s, xScale, xOffset, useTimeAxis: true } : s)),
+        style: relabel
+          ? {
+              ...prev.style,
+              xAxis: { ...prev.style.xAxis, label: timeAxisLabel(next, prev.style.theme === 'publication') },
+            }
+          : prev.style,
+      };
+    });
   };
 
   const handleApplyPalette = (palette: PaletteName) => {

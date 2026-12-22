@@ -10,7 +10,8 @@ import type {
   SeriesConfig,
   TimeAxisConfig,
 } from '../../types';
-import { PALETTES } from './palettes';
+import { PALETTES, timeAxisToTransform } from './palettes';
+import { followsTimeAxis } from './timeFollow';
 import { TimeAxisCard } from './TimeAxisCard';
 
 const NumericFactorInput: React.FC<{
@@ -292,6 +293,7 @@ export const SeriesTab: React.FC<Props> = ({
                         {gRes?.interpolated && (
                           <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
                             Réplicas com grades X diferentes: interpolação linear aplicada na interseção comum.
+                            {gRes.truncated && ' Trechos fora da interseção não entram na média.'}
                           </div>
                         )}
                       </>
@@ -571,12 +573,25 @@ export const SeriesTab: React.FC<Props> = ({
                     Escala manual (X/Y) e média móvel
                   </summary>
                   <div className="mt-2 space-y-2">
+                    <label className="flex items-center gap-1.5 text-[11px] text-[#334155]">
+                      <input
+                        type="checkbox"
+                        checked={followsTimeAxis(s, queryData?.series?.[s.id]?.x_col, timeAxis)}
+                        onChange={(e) =>
+                          onUpdateSeries(s.id, {
+                            useTimeAxis: e.target.checked,
+                            ...(e.target.checked ? timeAxisToTransform(timeAxis) : { xScale: 1, xOffset: 0 }),
+                          })
+                        }
+                      />
+                      Converter X pelo cartão Tempo
+                    </label>
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
-                        <label className="text-[10px] text-[#64748B]">Fator X (o cartão Tempo sobrescreve)</label>
+                        <label className="text-[10px] text-[#64748B]">Fator X (manual)</label>
                         <NumericFactorInput
                           value={s.xScale}
-                          onCommit={(val) => onUpdateSeries(s.id, { xScale: val })}
+                          onCommit={(val) => onUpdateSeries(s.id, { xScale: val, useTimeAxis: false })}
                         />
                       </div>
                       <div>

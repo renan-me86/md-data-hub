@@ -133,6 +133,8 @@ export interface SeriesConfig {
   xOffset: number;
   yScale: number;
   yOffset: number;
+  /** Acompanha o cartão Tempo? Indefinido = automático (ver timeFollow.ts) */
+  useTimeAxis?: boolean;
   rollingWindow: number;
   chartType: ChartType;
   histogramBins: number;
@@ -316,6 +318,8 @@ export interface GroupQueryResult {
   boundaries?: { x: number; series_id: string; label: string }[];
   segments?: { series_id: string; x: number[]; y: number[] }[];
   interpolated: boolean;
+  /** A média cobre só o trecho de X comum a todas as réplicas; há dados de fora */
+  truncated?: boolean;
   replica_count: number;
   raw_point_count: number;
   downsampled: boolean;

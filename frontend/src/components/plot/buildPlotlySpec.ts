@@ -24,7 +24,7 @@ function paddedRange(
 ): [number, number] | undefined {
   const vals: number[] = [];
   for (const t of traces) {
-    if (t.type !== 'scatter' || t.hoverinfo === 'skip') continue;
+    if (t.type !== 'scatter') continue;
     const ref = (t[prefix === 'x' ? 'xaxis' : 'yaxis'] as string | undefined) ?? prefix;
     if (!refs.has(ref)) continue;
     const arr = t[prefix] as unknown;
@@ -138,6 +138,18 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     return n === 1 ? name : `${name} (${n})`;
   };
 
+  const panelOf = (idx: number) => (isSubplots ? Math.min(Math.max(0, idx), panelCount - 1) : 0);
+  const typeOf = (s: (typeof series)[number]) => {
+    const pc = panels[panelOf(s.panelIndex)];
+    return isSubplots && !style.syncAxes && pc?.independent ? pc.chartType : s.chartType;
+  };
+  const isDist = (t: string) => t === 'box' || t === 'violin';
+  const numericPanels = new Set<number>([
+    ...series.filter((s) => s.visible && !isDist(typeOf(s))).map((s) => panelOf(s.panelIndex)),
+    ...groups.filter((g) => g.enabled && queryData?.groups?.[g.groupId]).map((g) => panelOf(g.panelIndex)),
+  ]);
+  const panelsWithHiddenDist = new Set<number>();
+
   // 1. Individual series traces
   for (const s of series) {
     if (!s.visible) continue;
@@ -156,6 +168,12 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
     const xa = axisRef('x', pIdx);
     const ya = axisRef('y', pIdx);
     const effectiveOpacity = grp ? grp.replicaOpacity : s.opacity;
+
+    // Eixo categórico e numérico não convivem no mesmo painel
+    if (isDist(effectiveType) && numericPanels.has(pIdx)) {
+      panelsWithHiddenDist.add(pIdx);
+      continue;
+    }
 
     if (effectiveType === 'histogram' && sData.histogram) {
       const edges = sData.histogram.edges;
@@ -441,11 +459,21 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       !manualRange && (minN !== null || maxN !== null) && autoRange && axisCfg.scale === 'linear'
         ? [minN ?? autoRange[0], maxN ?? autoRange[1]]
         : undefined;
+    // Em eixo log o Plotly espera o `range` em log10; limites <= 0 não existem nessa escala
+    let logRange: [number, number] | undefined;
+    if (axisCfg.scale === 'log' && (minN !== null || maxN !== null)) {
+      const lo = minN ?? autoRange?.[0];
+      const hi = maxN ?? autoRange?.[1];
+      if (lo !== undefined && hi !== undefined && lo > 0 && hi > 0) logRange = [Math.log10(lo), Math.log10(hi)];
+    }
     const isCategory = prefix === 'x' && categoryX;
     const padded = !isCategory && padActive && Boolean(autoRange) && axisCfg.scale === 'linear' && minN === null && maxN === null;
-    const knownRange: [number, number] | undefined = manualRange
-      ? [minN as number, maxN as number]
-      : partialRange ?? (padded ? autoRange : undefined);
+    const knownRange: [number, number] | undefined =
+      axisCfg.scale === 'log'
+        ? logRange
+        : manualRange
+          ? [minN as number, maxN as number]
+          : partialRange ?? (padded ? autoRange : undefined);
     const niceDtick =
       isPub && !isSubplots && dtickN === null && knownRange && axisCfg.scale === 'linear' && lengthPx
         ? niceStep(knownRange, Math.max(2, Math.floor(lengthPx / (style.tickFontSize * (prefix === 'x' ? 5 : 2.2))))) || null
@@ -485,16 +513,32 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
   const plotlyAnnotations: Record<string, unknown>[] = [];
   const shapes: Record<string, unknown>[] = [...concatBoundaryShapes];
 
+  // Eixos efetivos de cada painel (globais ou independentes)
+  const axesOf = (p: number) => {
+    const pc = panels[p];
+    const indep = isSubplots && !style.syncAxes && Boolean(pc?.independent);
+    return { x: indep && pc ? pc.xAxis : style.xAxis, y: indep && pc ? pc.yAxis : style.yAxis };
+  };
+  // Rótulos que o próprio app gera para séries temporais (não fazem sentido em histograma/boxplot)
+  const isTimeLabel = (label: string) => label === '' || /^(Frame|(Time|Tempo) \(.+\))$/.test(label);
+
   for (let p = 0; p < panelCount; p++) {
     const pRow = Math.floor(p / cols);
     const pCol = p % cols;
     const panelCfg = panels[p];
     const isIndep = isSubplots && !style.syncAxes && Boolean(panelCfg?.independent);
 
-    const effX = isIndep && panelCfg ? panelCfg.xAxis : style.xAxis;
-    const effY = isIndep && panelCfg ? panelCfg.yAxis : style.yAxis;
+    let { x: effX, y: effY } = axesOf(p);
+    const panelTraces = traces.filter((t) => ((t.xaxis as string | undefined) ?? 'x') === axisRef('x', p));
+    if (panelTraces.length > 0 && panelTraces.every((t) => t.type === 'bar') && isTimeLabel(effX.label)) {
+      [effX, effY] = [{ ...effX, label: effY.label }, { ...effY, label: 'Contagem' }];
+    } else if (categoryXAxes.has(axisRef('x', p)) && isTimeLabel(effX.label)) {
+      effX = { ...effX, label: '' };
+    }
 
-    const matchX = isSubplots && !isIndep && style.syncAxes && style.sharedX && p > 0 ? 'x' : undefined;
+    const sameKind = categoryXAxes.has(axisRef('x', p)) === categoryXAxes.has('x');
+    const matchX =
+      isSubplots && !isIndep && style.syncAxes && style.sharedX && p > 0 && sameKind ? 'x' : undefined;
     const matchY = isSubplots && !isIndep && style.syncAxes && style.sharedY && p > 0 ? 'y' : undefined;
 
     const showXTitle = !isSubplots || isIndep || !style.sharedX || pRow === rows - 1;
@@ -510,8 +554,15 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       }
     }
     const onlyLines = traces.every((t) => t.type === 'scatter');
-    const autoX = onlyLines && !matchX ? paddedRange(traces, 'x', xRefs, style.autoPadX ?? 0, 0) : undefined;
-    const autoY = onlyLines && !matchY ? paddedRange(traces, 'y', yRefs, style.autoPadY ?? 0, style.autoClipY ?? 0) : undefined;
+    // Em log, a extensão dos dados é usada sem margem nem corte
+    const autoX =
+      onlyLines && !matchX
+        ? paddedRange(traces, 'x', xRefs, effX.scale === 'log' ? 0 : style.autoPadX ?? 0, 0)
+        : undefined;
+    const autoY =
+      onlyLines && !matchY
+        ? paddedRange(traces, 'y', yRefs, effY.scale === 'log' ? 0 : style.autoPadY ?? 0, effY.scale === 'log' ? 0 : style.autoClipY ?? 0)
+        : undefined;
 
     layout[layoutAxisKey('xaxis', p)] = buildAxisObj(effX, style.showGridX, matchX, showXTitle, autoX, widthPx - style.marginLeft - style.marginRight, 'x', style.autoPadX !== undefined, categoryXAxes.has(axisRef('x', p)));
     layout[layoutAxisKey('yaxis', p)] = buildAxisObj(effY, style.showGridY, matchY, showYTitle, autoY, heightPx - style.marginTop - style.marginBottom, 'y', style.autoPadY !== undefined);
@@ -531,6 +582,23 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       });
     }
   }
+
+  for (const p of panelsWithHiddenDist) {
+    plotlyAnnotations.push({
+      text: 'Boxplot/violino oculto: não combina com curvas; use painéis separados',
+      xref: `${axisRef('x', p)} domain`,
+      yref: `${axisRef('y', p)} domain`,
+      x: 0.5,
+      y: 0.99,
+      yanchor: 'top',
+      showarrow: false,
+      font: { family: style.fontFamily, size: 12, color: '#BE123C' },
+    });
+  }
+
+  // Anotações (diferente das linhas) usam log10 em eixo log; undefined = valor impossível na escala
+  const annotationCoord = (p: number, axisKey: 'x' | 'y', v: number) =>
+    axesOf(p)[axisKey].scale !== 'log' ? v : v > 0 ? Math.log10(v) : undefined;
 
   // 4. Reference lines
   for (const rl of referenceLines) {
@@ -555,13 +623,14 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
           y1: rl.value,
           line: { color: rl.color, width: rl.width, dash: rl.dash },
         });
-        if (rl.label) {
+        const labelY = annotationCoord(p, 'y', rl.value);
+        if (rl.label && labelY !== undefined) {
           plotlyAnnotations.push({
             text: rl.label,
             xref: `${xa} domain`,
             yref: ya,
             x: 0.99,
-            y: rl.value,
+            y: labelY,
             xanchor: 'right',
             yanchor: 'bottom',
             showarrow: false,
@@ -579,12 +648,13 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
           y1: 1,
           line: { color: rl.color, width: rl.width, dash: rl.dash },
         });
-        if (rl.label) {
+        const labelX = annotationCoord(p, 'x', rl.value);
+        if (rl.label && labelX !== undefined) {
           plotlyAnnotations.push({
             text: rl.label,
             xref: xa,
             yref: `${ya} domain`,
-            x: rl.value,
+            x: labelX,
             y: 0.98,
             xanchor: 'left',
             yanchor: 'top',
@@ -599,12 +669,15 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
   // 5. Custom text annotations
   for (const ann of annotations) {
     const p = isSubplots ? Math.min(Math.max(0, ann.panelIndex), panelCount - 1) : 0;
+    const ax = annotationCoord(p, 'x', ann.x);
+    const ay = annotationCoord(p, 'y', ann.y);
+    if (ax === undefined || ay === undefined) continue;
     plotlyAnnotations.push({
       text: ann.text,
       xref: axisRef('x', p),
       yref: axisRef('y', p),
-      x: ann.x,
-      y: ann.y,
+      x: ax,
+      y: ay,
       showarrow: false,
       font: { family: style.fontFamily, size: ann.fontSize, color: ann.color },
     });

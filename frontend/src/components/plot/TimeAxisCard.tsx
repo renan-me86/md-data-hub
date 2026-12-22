@@ -150,7 +150,7 @@ export const TimeAxisCard: React.FC<Props> = ({ value, onChange }) => {
 
       <p className="text-[10px] text-[#64748B] leading-snug">
         x = frame × {Number(xScale.toPrecision(6))} {xOffset >= 0 ? '+' : '−'} {Number(Math.abs(xOffset).toPrecision(6))}
-        (vale para todas as séries)
+        (séries com X em frames)
       </p>
     </div>
   );
