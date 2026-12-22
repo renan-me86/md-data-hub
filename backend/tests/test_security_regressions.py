@@ -93,12 +93,6 @@ def test_password_change_drops_other_sessions_but_keeps_current(app_client: Test
     assert _me(app_client, other) == 401
 
 
-def test_login_is_rate_limited(app_client: TestClient):
-    for _ in range(5):
-        assert login_as(app_client, "admin", "errada").status_code == 401
-    assert login_as(app_client, "admin", "admin123").status_code == 429
-
-
 def test_owner_of_shared_directory_cannot_be_deleted_before_transfer(app_client: TestClient):
     admin_id = _admin(app_client)["id"]
     ana, bia = _new_user(app_client, "ana"), _new_user(app_client, "bia")

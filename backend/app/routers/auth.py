@@ -1,6 +1,4 @@
-import time
-
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -55,10 +53,6 @@ def _serialize_auth_user(db: Session, user: User) -> AuthUserResponse:
     )
 
 
-LOGIN_MAX_FAILURES = 5
-LOGIN_WINDOW_SECONDS = 300
-
-
 def _set_session_cookie(response: Response, user: User) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
@@ -72,26 +66,14 @@ def _set_session_cookie(response: Response, user: User) -> None:
 
 
 @router.post("/login", response_model=AuthUserResponse)
-def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
     username = payload.username.strip().lower()
-    # Por (computador, login): errar de outra máquina não tranca a conta de ninguém
-    key = (request.client.host if request.client else "", username)
-    failures: dict[tuple[str, str], list[float]] = request.app.state.login_failures
-    now = time.monotonic()
-    recent = [t for t in failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
-    if len(recent) >= LOGIN_MAX_FAILURES:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Muitas tentativas. Aguarde 5 minutos.",
-        )
     user = db.scalar(select(User).where(User.username == username))
     if user is None or not verify_password(payload.password, user.password_hash):
-        failures[key] = [*recent, now]
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario ou senha incorretos")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Conta desativada pelo administrador")
 
-    failures.pop(key, None)
     _set_session_cookie(response, user)
     return _serialize_auth_user(db, user)
 

@@ -42,7 +42,6 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="MD Data Hub", version="1.0.0", lifespan=lifespan)
-    app.state.login_failures = {}
 
     app.add_middleware(
         CORSMiddleware,

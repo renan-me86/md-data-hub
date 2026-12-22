@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
+import { useUnsavedGuard } from '../lib/unsaved';
 import type { TableStatsResponse } from '../types';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -89,6 +90,8 @@ export const TablePage: React.FC = () => {
   // Safe edit mode (save as copy)
   const [editMode, setEditMode] = useState(false);
   const [editRows, setEditRows] = useState<Record<string, unknown>[]>([]);
+  const [edited, setEdited] = useState(false);
+  useUnsavedGuard(editMode && edited);
   const [saveCopyOpen, setSaveCopyOpen] = useState(false);
   const [copyFilename, setCopyFilename] = useState('');
   const [copyFormat, setCopyFormat] = useState<'csv' | 'tsv' | 'dat'>('csv');
@@ -174,6 +177,7 @@ export const TablePage: React.FC = () => {
         }
       }
       setEditRows(allRows);
+      setEdited(false);
       setEditMode(true);
       const stem = stats.name.includes('.') ? stats.name.slice(0, stats.name.lastIndexOf('.')) : stats.name;
       setCopyFilename(`${stem}_editado.csv`);
@@ -202,6 +206,7 @@ export const TablePage: React.FC = () => {
         rows: matrix,
       });
       setSaveCopyOpen(false);
+      setEdited(false);
       setEditMode(false);
       showToast(`Cópia salva como "${created.name}".`);
     } catch (err) {
@@ -412,7 +417,11 @@ export const TablePage: React.FC = () => {
                 <span>Salvar cópia</span>
               </button>
               <button
-                onClick={() => setEditMode(false)}
+                onClick={() => {
+                  if (edited && !confirm('Descartar as alterações desta edição?')) return;
+                  setEdited(false);
+                  setEditMode(false);
+                }}
                 className="px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-md hover:bg-slate-50 cursor-pointer"
               >
                 Cancelar
@@ -617,6 +626,7 @@ export const TablePage: React.FC = () => {
       <div className="flex-1 min-h-0 p-3">
         <div className="w-full h-full border border-[#DCE3EB] rounded-md overflow-hidden bg-white">
           <AgGridReact
+            onCellValueChanged={() => setEdited(true)}
             theme={appTheme === 'dark' ? themeQuartz.withPart(colorSchemeDark) : themeQuartz}
             suppressFieldDotNotation={true}
             rowData={editMode ? editRows : rows}

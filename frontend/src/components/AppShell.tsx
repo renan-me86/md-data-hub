@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError } from '../api/client';
+import { hasUnsaved, UNSAVED_MESSAGE } from '../lib/unsaved';
 import { ThemeToggle } from './ThemeToggle';
 
 export const AppShell: React.FC = () => {
@@ -97,7 +98,9 @@ export const AppShell: React.FC = () => {
               <span>Senha</span>
             </button>
             <button
-              onClick={() => logout()}
+              onClick={() => {
+                if (!hasUnsaved() || window.confirm(UNSAVED_MESSAGE)) logout();
+              }}
               className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#BE123C] border border-rose-200 rounded-md hover:bg-rose-50 cursor-pointer"
               title="Sair"
             >

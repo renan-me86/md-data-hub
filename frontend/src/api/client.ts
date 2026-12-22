@@ -24,6 +24,15 @@ export class ApiError extends Error {
   }
 }
 
+export const SESSION_EXPIRED_EVENT = 'mdhub:session-expired';
+
+function reportExpiredSession(url: string, status: number) {
+  // login e /me tratam o próprio 401
+  if (status === 401 && url !== '/api/auth/login' && url !== '/api/auth/me') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (!(options.body instanceof FormData)) {
@@ -43,6 +52,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     } catch {
       // ignore
     }
+    reportExpiredSession(url, res.status);
     throw new ApiError(res.status, msg);
   }
   const ct = res.headers.get('content-type') || '';
@@ -136,7 +146,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ node_ids: nodeIds }),
     });
-    if (!res.ok) throw new ApiError(res.status, 'Falha ao gerar arquivo ZIP');
+    if (!res.ok) {
+      reportExpiredSession('/api/nodes/download-zip', res.status);
+      throw new ApiError(res.status, 'Falha ao gerar arquivo ZIP');
+    }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

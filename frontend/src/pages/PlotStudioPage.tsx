@@ -32,6 +32,8 @@ import { LayoutTab } from '../components/plot/LayoutTab';
 import { AxesTab } from '../components/plot/AxesTab';
 import { LegendAnnotationsTab } from '../components/plot/LegendAnnotationsTab';
 import { buildPlotlySpec } from '../components/plot/buildPlotlySpec';
+import { configFingerprint, presetStyle, renameSeriesGroup } from '../components/plot/studioEdits';
+import { useUnsavedGuard } from '../lib/unsaved';
 import { buildQueryPayload } from '../components/plot/queryPayload';
 import { followsTimeAxis, isFrameColumn } from '../components/plot/timeFollow';
 import { exportFigurePdf, exportFigurePng, exportFigureSvg } from '../components/plot/exportPlot';
@@ -75,6 +77,11 @@ export const PlotStudioPage: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadedParamRef = useRef<string>('');
+  // Retrato da figura como está salva no servidor
+  const [savedFingerprint, setSavedFingerprint] = useState<string | null>(null);
+  useUnsavedGuard(
+    savedFingerprint === null ? config.series.length > 0 : configFingerprint(config) !== savedFingerprint
+  );
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -86,7 +93,7 @@ export const PlotStudioPage: React.FC = () => {
     api.listWorkspaces().then((list) => {
       setWorkspaces(list);
       const editable = list.find((w) => w.my_role === 'owner' || w.my_role === 'editor');
-      if (editable) setProjWsId(editable.id);
+      if (editable) setProjWsId((prev) => (prev === '' ? editable.id : prev));
     }).catch(() => {});
   }, []);
 
@@ -147,6 +154,7 @@ export const PlotStudioPage: React.FC = () => {
         .then((proj) => {
           setCurrentProject(proj);
           setConfig(proj.config);
+          setSavedFingerprint(configFingerprint(proj.config));
           setMissingNodeIds(proj.missing_node_ids);
           setProjName(proj.name);
           setProjDesc(proj.description);
@@ -361,12 +369,16 @@ export const PlotStudioPage: React.FC = () => {
     }
   };
 
+  const canOverwrite =
+    currentProject !== null && currentProject.my_role !== 'viewer' && Number(projWsId) === currentProject.workspace_id;
+
   const handleSaveProject = async (e: React.FormEvent) => {
     e.preventDefault();
+    const asCopy = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'copy';
     setError(null);
     try {
       let saved: PlotProjectDetail;
-      if (currentProject && currentProject.my_role !== 'viewer' && Number(projWsId) === currentProject.workspace_id) {
+      if (currentProject && canOverwrite && !asCopy) {
         saved = await api.updateProject(currentProject.id, {
           name: projName.trim(),
           description: projDesc.trim(),
@@ -375,13 +387,17 @@ export const PlotStudioPage: React.FC = () => {
       } else {
         saved = await api.createProject({
           workspace_id: Number(projWsId),
-          name: projName.trim(),
+          // cópia com o mesmo nome ficaria indistinguível na lista
+          name: asCopy && projName.trim() === currentProject?.name ? `${projName.trim()} (cópia)` : projName.trim(),
           description: projDesc.trim(),
           config,
         });
+        loadedParamRef.current = `${saved.id}|`; // já está na tela, não recarregar
         setSearchParams({ project: String(saved.id) });
       }
       setCurrentProject(saved);
+      setProjName(saved.name);
+      setSavedFingerprint(configFingerprint(config));
       setMissingNodeIds(saved.missing_node_ids);
       setSaveProjectOpen(false);
       showToast(`Projeto "${saved.name}" salvo.`);
@@ -397,7 +413,7 @@ export const PlotStudioPage: React.FC = () => {
       const created = await api.createPreset({
         name: newPresetName.trim(),
         is_shared: newPresetShared,
-        config: config.style,
+        config: presetStyle(config.style),
       });
       setPresets((prev) => [created, ...prev]);
       setNewPresetName('');
@@ -408,7 +424,7 @@ export const PlotStudioPage: React.FC = () => {
   };
 
   const applyPreset = (preset: PlotPresetItem) => {
-    setConfig((prev) => ({ ...prev, style: { ...prev.style, ...preset.config } as StyleConfig }));
+    setConfig((prev) => ({ ...prev, style: { ...prev.style, ...presetStyle(preset.config) } as StyleConfig }));
     setPresetsOpen(false);
     showToast(`Preset "${preset.name}" aplicado.`);
   };
@@ -436,7 +452,7 @@ export const PlotStudioPage: React.FC = () => {
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => setPresetsOpen(true)}
-            title="Estilos salvos: aparência da figura (cores, fontes, eixos), sem os dados"
+            title="Estilos salvos: cores, fontes e aparência; não muda título, rótulos, limites nem dados"
             className="px-2.5 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded-md hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
           >
             <Palette className="w-3.5 h-3.5" />
@@ -568,6 +584,17 @@ export const PlotStudioPage: React.FC = () => {
                 onAddFiles={() => setPickerOpen(true)}
                 onConcatAll={() => {
                   const groupId = 'Contínua';
+                  const replaced = [...new Set(config.series.map((s) => s.groupId.trim()))].filter(
+                    (g) => g && g !== groupId
+                  );
+                  if (
+                    replaced.length > 0 &&
+                    !confirm(
+                      `Todas as séries irão para uma única curva, desfazendo os grupos: ${replaced.join(', ')}. Continuar?`
+                    )
+                  ) {
+                    return;
+                  }
                   setConfig((prev) => {
                     const existing = prev.groups.find((g) => g.groupId === groupId);
                     const nextGroups = existing
@@ -610,6 +637,7 @@ export const PlotStudioPage: React.FC = () => {
                     series: prev.series.map((s) => (s.id === id ? { ...s, ...patch } : s)),
                   }))
                 }
+                onRenameGroup={(id, name) => setConfig((prev) => renameSeriesGroup(prev, id, name))}
                 onMoveSeries={(id, direction) =>
                   setConfig((prev) => {
                     const idx = prev.series.findIndex((s) => s.id === id);
@@ -787,11 +815,20 @@ export const PlotStudioPage: React.FC = () => {
               >
                 Cancelar
               </button>
+              {canOverwrite && (
+                <button
+                  type="submit"
+                  value="copy"
+                  className="px-3 py-1.5 text-xs font-medium border border-[#0E7490] text-[#0E7490] rounded cursor-pointer"
+                >
+                  Salvar como novo
+                </button>
+              )}
               <button
                 type="submit"
-                className="px-4 py-1.5 text-xs font-medium bg-[#0E7490] text-white rounded cursor-pointer"
+                className="px-4 py-1.5 text-xs font-medium bg-[#0E7490] text-white rounded cursor-pointer order-last"
               >
-                Salvar projeto
+                {canOverwrite ? 'Salvar alterações' : 'Salvar projeto'}
               </button>
             </div>
           </form>

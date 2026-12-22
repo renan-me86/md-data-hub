@@ -1,7 +1,8 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppShell } from './components/AppShell';
+import { SessionExpiredDialog } from './components/SessionExpiredDialog';
 import { LoginPage } from './pages/LoginPage';
 import { ForcedPasswordPage } from './pages/ForcedPasswordPage';
 import { FilesPage } from './pages/FilesPage';
@@ -11,7 +12,7 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 
 const AppRoutes: React.FC = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, expired } = useAuth();
 
   if (loading) {
     return (
@@ -30,6 +31,8 @@ const AppRoutes: React.FC = () => {
   }
 
   return (
+    <>
+    {expired && <SessionExpiredDialog />}
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/files" element={<FilesPage />} />
@@ -40,15 +43,22 @@ const AppRoutes: React.FC = () => {
         <Route path="*" element={<Navigate to="/files" replace />} />
       </Route>
     </Routes>
+    </>
   );
 };
 
-export const App: React.FC = () => (
-  <BrowserRouter>
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
-  </BrowserRouter>
-);
+// Roteador "de dados": necessário para bloquear a navegação com trabalho não salvo (useBlocker)
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    ),
+  },
+]);
+
+export const App: React.FC = () => <RouterProvider router={router} />;
 
 export default App;

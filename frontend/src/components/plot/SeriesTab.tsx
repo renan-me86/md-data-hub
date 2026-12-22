@@ -72,7 +72,29 @@ interface Props {
   onMoveSeries: (id: string, direction: -1 | 1) => void;
   onRemoveSeries: (id: string) => void;
   onUpdateGroup: (groupId: string, patch: Partial<GroupConfig>) => void;
+  onRenameGroup: (seriesId: string, name: string) => void;
 }
+
+/** Só aplica o nome ao sair do campo ou no Enter: cada letra criaria um grupo novo, sem configuração. */
+const GroupNameInput: React.FC<{ value: string; placeholder: string; onCommit: (name: string) => void }> = ({
+  value,
+  placeholder,
+  onCommit,
+}) => {
+  const [draft, setDraft] = React.useState(value);
+  React.useEffect(() => setDraft(value), [value]);
+  return (
+    <input
+      type="text"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => draft !== value && onCommit(draft)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      placeholder={placeholder}
+      className="w-full px-1.5 py-1 border border-[#CBD5E1] rounded text-[11px]"
+    />
+  );
+};
 
 export const SeriesTab: React.FC<Props> = ({
   series,
@@ -90,6 +112,7 @@ export const SeriesTab: React.FC<Props> = ({
   onMoveSeries,
   onRemoveSeries,
   onUpdateGroup,
+  onRenameGroup,
 }) => {
   return (
     <div className="space-y-4">
@@ -457,12 +480,10 @@ export const SeriesTab: React.FC<Props> = ({
                   ) : (
                     <div>
                       <label className="text-[10px] text-[#64748B]">Grupo (média ± DP das réplicas)</label>
-                      <input
-                        type="text"
+                      <GroupNameInput
                         value={s.groupId}
-                        onChange={(e) => onUpdateSeries(s.id, { groupId: e.target.value })}
+                        onCommit={(name) => onRenameGroup(s.id, name)}
                         placeholder="ex.: 300K"
-                        className="w-full px-1.5 py-1 border border-[#CBD5E1] rounded text-[11px]"
                       />
                     </div>
                   )}
@@ -471,12 +492,10 @@ export const SeriesTab: React.FC<Props> = ({
                 {layoutMode === 'subplots' && (
                   <div>
                     <label className="text-[10px] text-[#64748B]">Grupo de réplicas (para Média ± DP)</label>
-                    <input
-                      type="text"
+                    <GroupNameInput
                       value={s.groupId}
-                      onChange={(e) => onUpdateSeries(s.id, { groupId: e.target.value })}
+                      onCommit={(name) => onRenameGroup(s.id, name)}
                       placeholder="ex.: 300K (mesmo nome agrupa réplicas)"
-                      className="w-full px-1.5 py-1 border border-[#CBD5E1] rounded text-[11px]"
                     />
                   </div>
                 )}
