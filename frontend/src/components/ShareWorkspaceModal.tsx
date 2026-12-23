@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import { Trash2, UserPlus, X } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { UserDirectoryItem, WorkspaceItem } from '../types';
@@ -89,13 +90,13 @@ export const ShareWorkspaceModal: React.FC<Props> = ({ workspace, onClose, onSav
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+    <Modal onClose={() => onClose()} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
       <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-lg p-5">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-semibold">
             {workspace ? 'Gerenciar diretório compartilhado' : 'Novo diretório compartilhado'}
           </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button aria-label="Fechar" onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -189,7 +190,7 @@ export const ShareWorkspaceModal: React.FC<Props> = ({ workspace, onClose, onSav
                           Tornar dono
                         </button>
                       )}
-                      <button
+                      <button aria-label="Remover membro"
                         type="button"
                         onClick={() => setMembers((prev) => prev.filter((x) => x.user_id !== m.user_id))}
                         className="text-slate-400 hover:text-[#BE123C] cursor-pointer"
@@ -240,6 +241,6 @@ export const ShareWorkspaceModal: React.FC<Props> = ({ workspace, onClose, onSav
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 };

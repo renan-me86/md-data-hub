@@ -72,7 +72,7 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
               max={25}
               step={0.5}
               value={style.autoPadX ?? ''}
-              placeholder="padrão"
+              placeholder="desligada"
               onChange={(e) => patch({ autoPadX: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })}
               className="w-full px-2 py-1 border border-[#CBD5E1] rounded mono-data"
               title="0 = a curva encosta nas bordas do gráfico"
@@ -143,7 +143,7 @@ export const AxesTab: React.FC<Props> = ({ style, onChangeStyle }) => {
               max={25}
               step={0.5}
               value={style.autoPadY ?? ''}
-              placeholder="padrão"
+              placeholder="desligada"
               onChange={(e) => patch({ autoPadY: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })}
               className="w-full px-2 py-1 border border-[#CBD5E1] rounded mono-data"
               title="0 = a curva encosta nas bordas do gráfico"

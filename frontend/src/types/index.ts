@@ -87,6 +87,7 @@ export interface ColumnStat {
 }
 
 export interface TableStatsResponse {
+  path: string;
   node_id: number;
   name: string;
   workspace_id: number;

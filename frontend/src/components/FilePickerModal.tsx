@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import { Check, ChevronRight, CornerLeftUp, FileSpreadsheet, Folder, Home, Search, Users, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { BreadcrumbItem, NodeItem, WorkspaceItem } from '../types';
@@ -75,11 +76,11 @@ export const FilePickerModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+    <Modal onClose={() => onClose()} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
       <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-2xl h-[74vh] flex flex-col overflow-hidden">
         <div className="px-4 py-3 border-b border-[#DCE3EB] flex items-center justify-between">
           <h3 className="text-sm font-semibold">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button aria-label="Fechar" onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -213,6 +214,6 @@ export const FilePickerModal: React.FC<Props> = ({
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   );
 };

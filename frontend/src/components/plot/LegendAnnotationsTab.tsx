@@ -168,7 +168,7 @@ export const LegendAnnotationsTab: React.FC<Props> = ({
                   }
                   className="w-5 h-5 border-0 bg-transparent cursor-pointer"
                 />
-                <button
+                <button aria-label="Remover linha de referência"
                   type="button"
                   onClick={() => onChangeReferenceLines(referenceLines.filter((x) => x.id !== rl.id))}
                   className="ml-auto text-slate-400 hover:text-[#BE123C] cursor-pointer"
@@ -240,7 +240,7 @@ export const LegendAnnotationsTab: React.FC<Props> = ({
                 }
                 className="w-5 h-5 border-0 bg-transparent cursor-pointer"
               />
-              <button
+              <button aria-label="Remover anotação"
                 type="button"
                 onClick={() => onChangeAnnotations(annotations.filter((x) => x.id !== ann.id))}
                 className="text-slate-400 hover:text-[#BE123C] cursor-pointer"

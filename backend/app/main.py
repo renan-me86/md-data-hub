@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.compression import SelectiveGZip
 from app.config import DEFAULT_PASSWORDS, get_settings
 from app.db import get_session_factory, init_db
 from app.models import User
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
         # duas criações simultâneas com o mesmo nome
         return JSONResponse(status_code=409, content={"detail": "Conflito: o item ja existe"})
 
+    app.add_middleware(SelectiveGZip)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],

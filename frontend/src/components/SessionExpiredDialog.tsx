@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Modal } from './Modal';
 import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -19,7 +20,7 @@ export const SessionExpiredDialog: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 z-[100] flex items-center justify-center p-4">
+    <Modal className="fixed inset-0 bg-slate-900/60 z-[100] flex items-center justify-center p-4">
       <form onSubmit={submit} className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-sm p-5 space-y-3">
         <h3 className="text-sm font-semibold">Sessão expirada</h3>
         <p className="text-xs text-[#475569]">
@@ -49,6 +50,6 @@ export const SessionExpiredDialog: React.FC = () => {
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 };

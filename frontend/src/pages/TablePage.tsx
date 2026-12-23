@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Modal } from '../components/Modal';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AllCommunityModule,
@@ -604,14 +605,14 @@ export const TablePage: React.FC = () => {
             <span className="text-[#475569]">
               Página {page} de {totalPages} ({filteredTotal.toLocaleString('pt-BR')} linhas)
             </span>
-            <button
+            <button aria-label="Página anterior"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="p-1 border border-[#CBD5E1] rounded bg-white disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <button
+            <button aria-label="Próxima página"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               className="p-1 border border-[#CBD5E1] rounded bg-white disabled:opacity-40 cursor-pointer"
@@ -657,11 +658,11 @@ export const TablePage: React.FC = () => {
 
       {/* Column labels modal */}
       {labelsOpen && stats && (
-        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+        <Modal onClose={() => setSaveCopyOpen(false)} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Renomear rótulos de coluna</h3>
-              <button onClick={() => setLabelsOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button aria-label="Fechar" onClick={() => setLabelsOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -696,12 +697,12 @@ export const TablePage: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Save edited copy modal */}
       {saveCopyOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+        <Modal onClose={() => setLabelsOpen(false)} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <form onSubmit={handleSaveCopy} className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-sm p-5 space-y-4">
             <h3 className="text-sm font-semibold">Salvar tabela editada como nova cópia</h3>
             <p className="text-xs text-[#64748B]">
@@ -745,7 +746,7 @@ export const TablePage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
     </div>
   );

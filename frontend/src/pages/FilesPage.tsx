@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Modal } from '../components/Modal';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronRight,
@@ -724,7 +725,7 @@ export const FilesPage: React.FC = () => {
       )}
 
       {copyModalNode && (
-        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+        <Modal onClose={() => setCopyModalNode(null)} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-sm p-5 space-y-4">
             <h3 className="text-sm font-semibold">Copiar "{copyModalNode.name}"</h3>
             <div>
@@ -758,7 +759,7 @@ export const FilesPage: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

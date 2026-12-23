@@ -34,6 +34,8 @@ import { LegendAnnotationsTab } from '../components/plot/LegendAnnotationsTab';
 import { buildPlotlySpec } from '../components/plot/buildPlotlySpec';
 import { configFingerprint, presetStyle, renameSeriesGroup } from '../components/plot/studioEdits';
 import { useUnsavedGuard } from '../lib/unsaved';
+import { seriesName } from '../components/plot/seriesName';
+import { Modal } from '../components/Modal';
 import { buildQueryPayload } from '../components/plot/queryPayload';
 import { followsTimeAxis, isFrameColumn } from '../components/plot/timeFollow';
 import { exportFigurePdf, exportFigurePng, exportFigureSvg } from '../components/plot/exportPlot';
@@ -104,17 +106,13 @@ export const PlotStudioPage: React.FC = () => {
       const paletteColors = PALETTES[prev.style.palette].colors;
       const newSeries: SeriesConfig[] = nodes.map((n, idx) => {
         const color = paletteColors[(prev.series.length + idx) % paletteColors.length];
-        const stem = n.name.replace(/\.[^.]+$/, '');
-        // Try to infer a helpful group name from folder path (e.g. 300K/rep1/rmsd.dat -> 300K)
-        const parts = (n.path || '').split('/');
-        const inferredName = parts.length >= 2 ? `${parts[parts.length - 2]} / ${stem}` : stem;
         return {
           id: `s_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
           nodeId: n.id,
           nodeName: n.name,
           nodePath: n.path,
           blockIndex: 0,
-          name: inferredName,
+          name: seriesName(n.path, n.name),
           xCol: '',
           yCol: '',
           xScale: timeTransform.xScale,
@@ -187,7 +185,7 @@ export const PlotStudioPage: React.FC = () => {
                 size_bytes: 0,
                 mime_type: null,
                 is_tabular: true,
-                path: st.name,
+                path: st.path,
                 created_at: '',
                 updated_at: '',
               })
@@ -748,14 +746,14 @@ export const PlotStudioPage: React.FC = () => {
 
       {/* Save Project modal */}
       {saveProjectOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+        <Modal onClose={() => setSaveProjectOpen(false)} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveProject}
             className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-md p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Salvar projeto de gráfico</h3>
-              <button
+              <button aria-label="Fechar"
                 type="button"
                 onClick={() => setSaveProjectOpen(false)}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -832,16 +830,16 @@ export const PlotStudioPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
 
       {/* Cosmetic Presets modal */}
       {presetsOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+        <Modal onClose={() => setPresetsOpen(false)} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Estilos salvos</h3>
-              <button
+              <button aria-label="Fechar"
                 onClick={() => setPresetsOpen(false)}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
@@ -916,7 +914,7 @@ export const PlotStudioPage: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

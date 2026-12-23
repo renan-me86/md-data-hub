@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Modal } from './Modal';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
@@ -117,11 +118,11 @@ export const AppShell: React.FC = () => {
       </main>
 
       {pwOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+        <Modal onClose={() => setPwOpen(false)} className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#DCE3EB] rounded-lg w-full max-w-sm p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold">Alterar senha</h3>
-              <button onClick={() => setPwOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button aria-label="Fechar" onClick={() => setPwOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -175,7 +176,7 @@ export const AppShell: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

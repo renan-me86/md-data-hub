@@ -118,3 +118,24 @@ def test_preview_shares_the_point_budget_between_traces(app_client: TestClient):
     ]
     res = app_client.post("/api/plots/query", json={"series": [{"series_id": str(n), "node_id": n} for n in ids]})
     assert sum(len(s["x"]) for s in res.json()["series"].values()) <= 60_000
+
+
+def test_table_stats_report_the_folder_path(app_client: TestClient):
+    home = _home(app_client)
+    res = app_client.post(
+        f"/api/workspaces/{home}/upload",
+        files=_files("rmsd.dat"),
+        data={"relative_paths": '["300K/rep1/rmsd.dat"]'},
+    )
+    stats = app_client.get(f"/api/nodes/{res.json()[0]['id']}/table/stats").json()
+    assert stats["path"] == "300K/rep1/rmsd.dat"
+
+
+def test_large_data_is_compressed_but_downloads_are_not(app_client: TestClient):
+    home = _home(app_client)
+    body = "".join(f"{i} 1.5\n" for i in range(2000)).encode()
+    node = app_client.post(f"/api/workspaces/{home}/upload", files=_files("a.dat", body=body)).json()[0]["id"]
+    gzip = {"Accept-Encoding": "gzip"}
+    query = app_client.post("/api/plots/query", json={"series": [{"series_id": "s", "node_id": node}]}, headers=gzip)
+    assert query.headers.get("content-encoding") == "gzip"
+    assert "content-encoding" not in app_client.get(f"/api/nodes/{node}/download", headers=gzip).headers

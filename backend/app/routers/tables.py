@@ -85,6 +85,7 @@ def get_table_stats(
     return {
         "node_id": node.id,
         "name": node.name,
+        "path": _build_workspace_path_map(db, node.workspace_id).get(node.id, node.name),
         "workspace_id": node.workspace_id,
         "can_edit": role in {"editor", "owner"} and parsed.df.height <= MAX_EDIT_ROWS,
         "total_rows": parsed.df.height,

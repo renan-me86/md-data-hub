@@ -19,7 +19,7 @@ Leia estes documentos antes de mudanças arquiteturais maiores:
 - **Backend:** Python 3.10+, FastAPI, Uvicorn, SQLAlchemy 2.0 (SQLite WAL), Polars, NumPy, `bcrypt`, `PyJWT`.
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, **AG Grid Community** (gratuito), **Plotly.js**, `jsPDF` + `svg2pdf.js`.
 - **Restrições obrigatórias:**
-  - **Portabilidade Windows ↔ Linux:** zero dependências nativas C (nada de Cairo/GTK). Todo o estado persistente fica exclusivamente em `data/` (`data/app.db` + `data/storage/blobs/<uuid>`). `DATA_DIR` e `.env` são sempre resolvidos relativos à raiz do projeto em `backend/app/config.py`.
+  - **Portabilidade Windows ↔ Linux:** zero dependências nativas C (nada de Cairo/GTK). Todo o estado persistente fica exclusivamente em `data/` (`data/app.db` + `data/storage/blobs/<uuid>`; `data/cache/` e `data/tmp/` são descartáveis; `data/secret.key` e `data/audit.log` são criados quando necessários). `DATA_DIR` e `.env` são sempre resolvidos relativos à raiz do projeto em `backend/app/config.py`.
   - **Máquina destino sem Node.js:** o frontend compilado fica commitado em `backend/static/` e é servido direto pelo FastAPI em porta única (`0.0.0.0:8000`).
   - **Somente AG Grid Community:** nunca introduzir módulos pagos do AG Grid Enterprise. Manter `suppressFieldDotNotation={true}` (colunas científicas com `.` no nome) e fallback de clipboard para HTTP na rede local.
   - **Zero latência cosmética:** ajustes visuais (cores, fontes, temas, títulos, limites, legendas, divisórias, cor única vs. por segmento) nunca chamam o backend; apenas transformações de dados (leitura, fator X/Y, média móvel, Média ± DP, concatenação, histogramas/boxplots/violinos) consultam `/api/plots/query` rodando sobre **100% dos dados brutos** no Polars.
@@ -28,10 +28,12 @@ Leia estes documentos antes de mudanças arquiteturais maiores:
 
 ## 4. Estrutura Principal
 - `iniciar.bat` / `iniciar.sh` + `backend/run_server.py` — inicialização portável imprimindo `localhost` e IP da rede local (stamps separados `.deps_installed_win` e `.deps_installed_unix`).
-- `backend/app/models.py` — `User`, `Workspace`, `WorkspaceMember`, `Node`, `PlotProject`, `PlotPreset`.
+- `backend/app/models.py` — `User`, `Workspace`, `WorkspaceMember`, `Node`, `PlotProject`, `PlotPreset`, `RevokedToken`. Ids nunca são reutilizados (`sqlite_autoincrement`).
+- `backend/app/migrations.py` — atualiza bancos antigos na inicialização, com cópia `app.db.bak-<data>` antes. Coluna ou tabela nova no modelo precisa passar por aqui.
 - `backend/app/routers/` — `auth.py`, `users.py`, `workspaces.py`, `files.py`, `tables.py`, `plots.py`.
 - `backend/app/services/tabular.py` — parser Polars tolerante a BOM, CRLF, espaços irregulares, comentários `#`/`@`, aspas não fechadas, `.xvg` multi-bloco (`&`) e `NaN`/`Inf`.
-- `backend/app/services/plotting.py` — LTTB (preview ≤ 15.000 pts/série; export 100% bruto até 50.000 vértices totais), média móvel, Média ± DP (alinhado ou interpolado) e concatenação de curvas (`mode="concat"`).
+- `backend/app/services/table_cache.py` — cache Parquet da leitura para arquivos ≥ 1 MB. Ao mudar o resultado do parser, aumente `PARSER_VERSION`.
+- `backend/app/services/plotting.py` — LTTB (preview ≤ 15.000 pts/série e ~60.000 no total; export 100% bruto até 50.000 vértices totais), média móvel, Média ± DP (alinhado ou interpolado) e concatenação de curvas (`mode="concat"`).
 - `backend/scripts/seed_demo_md.py` — gera 18 arquivos `.dat` sintéticos (300K/350K/400K × 3 réplicas RMSD e RMSF) na Home do admin.
 - `backend/scripts/sync_admin_from_env.py` — sincroniza login/senha do admin principal no SQLite com o `.env` preservando arquivos existentes.
 - `frontend/src/pages/` — `LoginPage.tsx`, `FilesPage.tsx`, `TablePage.tsx`, `PlotStudioPage.tsx`, `ProjectsPage.tsx`, `AdminUsersPage.tsx`.
@@ -41,9 +43,16 @@ Leia estes documentos antes de mudanças arquiteturais maiores:
 - **Navegação de pastas** (`FilePickerModal.tsx` e `FilesPage.tsx`): sem botão extra "Voltar" redundante no topo — manter apenas a trilha clicável (*breadcrumbs*) + linha `↵ .. (pasta anterior)` no topo da lista. Em `TablePage.tsx`, o botão voltar retorna à subpasta exata de origem via histórico/URL (`?ws=...&parent=...`).
 - **Curva contínua entre réplicas:** disponível em 1 clique ("Continuar curva") e por grupo (`Média ± DP` vs `Continuar curva`), com setas `↑` `↓` para reordenar réplicas.
 
+- **Cartão Tempo:** converte só séries com X em frames; há caixa por série e o Fator X manual é preservado.
+- **Tema escuro** na interface, com a figura mantida no próprio tema.
+- **Nada se perde sem aviso:** confirmar antes de descartar figura ou edição; sessão expirada pede a senha sobre a tela.
+- **Envio de arquivos:** nome repetido vira `nome (2)`; substituir só com a caixa marcada.
+- **Sem bloqueio por tentativas de login** (removido a pedido do usuário).
+- **Segurança de contas:** admin não se inclui em diretório alheio; redefinir senha força a troca; excluir dono de diretório compartilhado exige transferir a posse.
+
 ## 6. Comandos de Desenvolvimento e Verificação
 ```bash
-# Testes do backend (12 testes cobrindo auth, isolamento, parser, plotting e regressões)
+# Testes do backend (auth, isolamento, parser, plotting, segurança, robustez, cache e migração)
 # Windows (PowerShell):
 $env:PYTHONPATH="backend"; .venv\Scripts\pytest.exe backend\tests\ -v
 # Linux:

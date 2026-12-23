@@ -72,6 +72,9 @@ html, body, #root {
 .dark .bg-slate-100 { background-color: #1B2A40; }
 .dark .bg-\[\#DCE3EB\] { background-color: #243247; }
 .dark .bg-\[\#ECFEFF\] { background-color: rgba(34,184,214,.16); }
+.dark .bg-\[\#ECFEFF\]\/40 { background-color: rgba(34,184,214,.07); }
+.dark .bg-\[\#ECFEFF\]\/50 { background-color: rgba(34,184,214,.09); }
+.dark .bg-\[\#ECFEFF\]\/70 { background-color: rgba(34,184,214,.12); }
 .dark .bg-cyan-50 { background-color: rgba(34,184,214,.16); }
 .dark .bg-cyan-50\/30 { background-color: rgba(34,184,214,.10); }
 .dark .bg-rose-50 { background-color: rgba(244,63,94,.14); }

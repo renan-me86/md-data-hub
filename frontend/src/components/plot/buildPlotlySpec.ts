@@ -111,9 +111,20 @@ function buildLegendConfig(style: PlotStudioConfig['style'], fontColor: string) 
   }
 }
 
+/** No fundo escuro, preto e tons muito escuros somem: clareia preservando o matiz. */
+function onDarkBackground(color: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return color;
+  const rgb = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  const luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  if (luminance >= 0.18) return color;
+  return `#${rgb.map((c) => Math.round(c + (255 - c) * 0.65).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryResponse | null): BuiltPlotlySpec {
   const { style, series, groups, panels, referenceLines, annotations } = config;
   const isDark = style.theme === 'dark';
+  const ink = (color: string) => (isDark ? onDarkBackground(color) : color);
   const isPub = style.theme === 'publication';
   const fontColor = isDark ? '#F1F5F9' : isPub ? '#000000' : '#0F172A';
   const lineColor = isDark ? '#94A3B8' : isPub ? '#000000' : '#1E293B';
@@ -187,7 +198,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         xaxis: xa,
         yaxis: ya,
         opacity: effectiveOpacity,
-        marker: { color: s.color, line: { color: fontColor, width: 0.5 } },
+        marker: { color: ink(s.color), line: { color: fontColor, width: 0.5 } },
       });
     } else if (effectiveType === 'box' && sData.summary && sData.summary.count > 0) {
       const pos = uniqueLabel(s.name);
@@ -206,8 +217,8 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         xaxis: xa,
         yaxis: ya,
         opacity: effectiveOpacity,
-        marker: { color: s.color },
-        line: { color: s.color, width: s.lineWidth },
+        marker: { color: ink(s.color) },
+        line: { color: ink(s.color), width: s.lineWidth },
         fillcolor: hexToRgba(s.color, 0.3),
       });
     } else if (effectiveType === 'violin' && sData.sample_y) {
@@ -223,7 +234,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         opacity: effectiveOpacity,
         box: { visible: true },
         meanline: { visible: true },
-        line: { color: s.color },
+        line: { color: ink(s.color) },
         fillcolor: hexToRgba(s.color, 0.35),
       });
     } else {
@@ -246,12 +257,12 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         fill: effectiveType === 'area' ? 'tozeroy' : 'none',
         fillcolor: effectiveType === 'area' ? hexToRgba(s.color, 0.22) : undefined,
         line: {
-          color: s.color,
+          color: ink(s.color),
           width: grp ? Math.max(1, s.lineWidth * 0.75) : s.lineWidth,
           dash: s.lineDash,
         },
         marker: {
-          color: s.color,
+          color: ink(s.color),
           symbol: s.markerSymbol,
           size: s.markerSize,
         },
@@ -281,7 +292,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
           yaxis: ya,
           name: grp.label || grp.groupId,
           line: {
-            color: grp.color,
+            color: ink(grp.color),
             width: grp.lineWidth,
             dash: grp.lineDash,
           },
@@ -306,7 +317,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
             name: src?.name || seg.series_id,
             opacity: src?.opacity ?? 1,
             line: {
-              color: src?.color || grp.color,
+              color: src?.color || ink(grp.color),
               width: src?.lineWidth ?? grp.lineWidth,
               dash: src?.lineDash ?? grp.lineDash,
             },
@@ -373,7 +384,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       yaxis: ya,
       name: grp.label || grp.groupId,
       line: {
-        color: grp.color,
+        color: ink(grp.color),
         width: grp.lineWidth,
         dash: grp.lineDash,
       },
@@ -553,7 +564,8 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
         if (style.sharedY) yRefs.add(axisRef('y', q));
       }
     }
-    const onlyLines = traces.every((t) => t.type === 'scatter');
+    // Só os painéis que compartilham este eixo importam: um histograma ao lado não desliga a margem
+    const onlyLines = traces.every((t) => !xRefs.has((t.xaxis as string | undefined) ?? 'x') || t.type === 'scatter');
     // Em log, a extensão dos dados é usada sem margem nem corte
     const autoX =
       onlyLines && !matchX
@@ -621,7 +633,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
           x1: 1,
           y0: rl.value,
           y1: rl.value,
-          line: { color: rl.color, width: rl.width, dash: rl.dash },
+          line: { color: ink(rl.color), width: rl.width, dash: rl.dash },
         });
         const labelY = annotationCoord(p, 'y', rl.value);
         if (rl.label && labelY !== undefined) {
@@ -634,7 +646,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
             xanchor: 'right',
             yanchor: 'bottom',
             showarrow: false,
-            font: { family: style.fontFamily, size: Math.max(10, style.tickFontSize - 1), color: rl.color },
+            font: { family: style.fontFamily, size: Math.max(10, style.tickFontSize - 1), color: ink(rl.color) },
           });
         }
       } else {
@@ -646,7 +658,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
           x1: rl.value,
           y0: 0,
           y1: 1,
-          line: { color: rl.color, width: rl.width, dash: rl.dash },
+          line: { color: ink(rl.color), width: rl.width, dash: rl.dash },
         });
         const labelX = annotationCoord(p, 'x', rl.value);
         if (rl.label && labelX !== undefined) {
@@ -659,7 +671,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
             xanchor: 'left',
             yanchor: 'top',
             showarrow: false,
-            font: { family: style.fontFamily, size: Math.max(10, style.tickFontSize - 1), color: rl.color },
+            font: { family: style.fontFamily, size: Math.max(10, style.tickFontSize - 1), color: ink(rl.color) },
           });
         }
       }
@@ -679,7 +691,7 @@ export function buildPlotlySpec(config: PlotStudioConfig, queryData: PlotQueryRe
       x: ax,
       y: ay,
       showarrow: false,
-      font: { family: style.fontFamily, size: ann.fontSize, color: ann.color },
+      font: { family: style.fontFamily, size: ann.fontSize, color: ink(ann.color) },
     });
   }
 
